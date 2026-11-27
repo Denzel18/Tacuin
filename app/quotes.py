@@ -25,6 +25,7 @@ CHART_URL = os.getenv("QUOTES_CHART_URL") or "https://query1.finance.yahoo.com/v
 FIGI_URL = os.getenv("QUOTES_FIGI_URL") or "https://api.openfigi.com/v3/mapping"
 
 ISIN_RE = re.compile(r"^[A-Z]{2}[A-Z0-9]{9}[0-9]$")
+CCY_RE = re.compile(r"[A-Z]{3}")
 SYMBOL_RE = re.compile(r"^[A-Za-z0-9^=._-]{1,24}$")
 RANGES = {"1mo": "1d", "3mo": "1d", "6mo": "1d", "1y": "1d", "5y": "1wk", "max": "1mo"}
 
@@ -205,18 +206,19 @@ class Quotes:
             raise QuoteError("simbolo non trovato")
         return res[0]
 
-    def _fx(self, ccy):
-        """Quanti euro vale 1 unità della valuta (1 per l'euro)."""
-        if ccy in ("EUR", ""):
+    def _fx(self, ccy, to="EUR"):
+        """Quante unità di «to» vale 1 unità della valuta (1 se sono la stessa)."""
+        if ccy in (to, ""):
             return 1.0
-        q = self.quote(f"{ccy}EUR=X", _fx=True)
+        q = self.quote(f"{ccy}{to}=X", _fx=True)
         return q["native"] if q and q.get("native") else None
 
-    def quote(self, symbol, _fx=False):
-        """Prezzo in euro, variazione del giorno e chiusure dell'ultimo mese."""
+    def quote(self, symbol, to="EUR", _fx=False):
+        """Prezzo nella valuta «to» (quella scelta dall'utente), variazione del giorno e chiusure dell'ultimo mese."""
         if not SYMBOL_RE.fullmatch(str(symbol or "")):
             raise QuoteError("simbolo non valido")
-        key = "q:" + symbol
+        to = to if CCY_RE.fullmatch(str(to or "")) else "EUR"
+        key = "q:" + symbol + ("" if _fx else ":" + to)
         hit = self._get(key, self.PRICE_TTL)
         if hit is not None:
             return hit
@@ -251,21 +253,23 @@ class Quotes:
                "exchange": str(meta.get("fullExchangeName") or meta.get("exchangeName") or "")[:40],
                "type": TYPES.get(str(meta.get("instrumentType") or "").upper(), "")}
         if not _fx:
-            rate = self._fx(out["ccy"])
+            rate = self._fx(out["ccy"], to)
             if rate is None:
-                raise QuoteError(f"cambio {out['ccy']}/EUR non disponibile")
+                raise QuoteError(f"cambio {out['ccy']}/{to} non disponibile")
+            out["to"] = to
             out["price"] = round(out["native"] * rate, 6)
             out["spark"] = [round(c / div * rate, 4) for c in closes[-23:]]
         self._put(key, out)
         return out
 
-    def history(self, symbol, rng="1y"):
-        """[[giorno ISO, chiusura in euro], …] per il grafico (cambio di oggi, basta per l'andamento)."""
+    def history(self, symbol, rng="1y", to="EUR"):
+        """[[giorno ISO, chiusura nella valuta «to»], …] per il grafico (cambio di oggi, basta per l'andamento)."""
         if rng not in RANGES:
             raise QuoteError("periodo non valido")
         if not SYMBOL_RE.fullmatch(str(symbol or "")):
             raise QuoteError("simbolo non valido")
-        key = f"h:{symbol}:{rng}"
+        to = to if CCY_RE.fullmatch(str(to or "")) else "EUR"
+        key = f"h:{symbol}:{rng}:{to}"
         hit = self._get(key, self.HIST_TTL)
         if hit is not None:
             return hit
@@ -280,7 +284,7 @@ class Quotes:
         ccy, div = str(meta.get("currency") or "EUR"), 1.0
         if ccy in ("GBp", "GBX"):
             ccy, div = "GBP", 100.0
-        rate = self._fx(ccy) or 1.0
+        rate = self._fx(ccy, to) or 1.0
         closes = ((res.get("indicators") or {}).get("quote") or [{}])[0].get("close") or []
         out, seen = [], set()
         for t, c in zip(res.get("timestamp") or [], closes):

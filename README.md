@@ -261,6 +261,10 @@ Una pagina al giorno: l'**umore** (cinque faccine), il testo (si salva da solo) 
 Scrivere nel diario segna da sola l'abitudine **«Scrivere nel diario»**, che i nuovi utenti hanno già pronta (chi c'era già può aggiungerla con quel nome).
 Dall'assistente: **diario: oggi giornata lenta e bella** aggiunge il testo alla pagina di oggi; **diario** la mostra.
 
+## Valuta
+
+In **Impostazioni → Valuta** ognuno sceglie la sua moneta (predefinita: euro). Cambia come si vedono gli importi in tutta l'app, nelle risposte dell'assistente, nelle email e nelle notifiche; vale per l'account, su tutti i dispositivi. **Non converte** gli importi già registrati: 6,00 € diventano 6,00 USD. Fanno eccezione i prezzi di borsa presi dall'ISIN, che arrivano già convertiti nella valuta scelta. Nella tabella Spese gli importi hanno sempre i decimali e il simbolo; quando ne tocchi uno per modificarlo scrivi solo il numero. L'assistente capisce anche «12$», «12 usd», «€12».
+
 ## Cestino
 
 ### Struttura del codice

@@ -137,7 +137,8 @@ KEYWORDS = {
     "Stipendio": ["stipendio", "paga", "salario", "busta"],
 }
 # Parole di comando da non mettere nella descrizione
-FILLER = {"spesa", "speso", "spese", "uscita", "pagato", "entrata", "incasso", "ricevuto", "euro", "eur", "€", "di", "per"}
+CUR_WORDS = {"euro", "eur", "€", "$", "£", "¥", "usd", "dollari", "dollaro", "gbp", "sterline", "sterlina", "chf", "franchi", "franco"}
+FILLER = {"spesa", "speso", "spese", "uscita", "pagato", "entrata", "incasso", "ricevuto", "di", "per"} | CUR_WORDS
 
 
 # ---------------------------------------------------------------- utilità
@@ -165,9 +166,35 @@ def num(v):
         return 0.0
 
 
-def eur(x):
-    s = f"{abs(x):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
-    return ("-" if x < 0 else "") + s + " €"
+CUR_SYMBOL = {"EUR": "€", "GBP": "£"}  # come li scrive il browser in italiano; le altre valute col codice (USD, CHF…)
+CUR_ZERO = {"JPY", "KRW", "ISK", "CLP", "VND", "PYG", "UGX", "XAF", "XOF"}  # valute senza centesimi
+_cur_cache = {}
+
+
+def user_currency(user_id=None):
+    """Valuta scelta dall'utente (Impostazioni → Valuta), letta dai suoi dati; EUR se non c'è."""
+    uid = user_id or CURRENT_USER.get()
+    if not uid:
+        return "EUR"
+    hit = _cur_cache.get(uid)
+    if hit and time.time() - hit[1] < 15:
+        return hit[0]
+    try:
+        c = str((store.snapshot(uid)[1] or {}).get("currency") or "EUR")  # solo lettura: va bene anche dentro una modifica
+    except Exception:
+        c = "EUR"
+    c = c if re.fullmatch(r"[A-Z]{3}", c) else "EUR"
+    _cur_cache[uid] = (c, time.time())
+    return c
+
+
+def eur(x, cur=None):
+    """Importo nella valuta dell'utente corrente: 1.234,56 € · 1.234,56 USD · 1.235 JPY."""
+    x = invest.num(x) if not isinstance(x, (int, float)) else x
+    c = cur or user_currency()
+    dec = 0 if c in CUR_ZERO else 2
+    s = f"{abs(x) + 1e-9:,.{dec}f}".replace(",", "X").replace(".", ",").replace("X", ".")  # 0,5 arrotonda in su, come il browser
+    return ("-" if x < 0 else "") + s + " " + CUR_SYMBOL.get(c, c)
 
 
 def pct(x):
@@ -187,7 +214,7 @@ def day_label(d):
 
 
 def parse_amount(w):
-    w = re.sub(r"(?i)(€|euro|eur)", "", w)
+    w = re.sub(r"(?i)^(€|\$|£|¥)|(€|\$|£|¥|euro|eur|usd|chf|gbp)$", "", w)  # 12€ · €12 · 12$ · 12usd
     if re.fullmatch(r"\d{1,3}(\.\d{3})+(,\d{1,2})?", w):
         return float(w.replace(".", "").replace(",", "."))
     if re.fullmatch(r"\d+([.,]\d{1,2})?", w):
@@ -301,6 +328,8 @@ def migrate(st):
     if not isinstance(st.get("menu"), dict):
         st["menu"] = {"order": [], "hidden": []}
     st.setdefault("view", "home")
+    if not re.fullmatch(r"[A-Z]{3}", str(st.get("currency") or "")):
+        st["currency"] = "EUR"
     return st
 
 
@@ -1354,7 +1383,7 @@ class Handler(BaseHTTPRequestHandler):
         best = None
         for c in cands[:3]:  # il primo simbolo con un prezzo
             try:
-                best = QUOTES.quote(c["symbol"])
+                best = QUOTES.quote(c["symbol"], user_currency())
                 break
             except quotes_mod.QuoteError:
                 continue
@@ -1365,7 +1394,7 @@ class Handler(BaseHTTPRequestHandler):
         out, err = {}, {}
         for s_ in _symbols(url):
             try:
-                out[s_] = QUOTES.quote(s_)
+                out[s_] = QUOTES.quote(s_, user_currency())
             except quotes_mod.QuoteError as e:
                 err[s_] = str(e)
         self._json(200, {"quotes": out, "errors": err})
@@ -1378,7 +1407,7 @@ class Handler(BaseHTTPRequestHandler):
         out = {}
         for s_ in _symbols(url, 25):
             try:
-                out[s_] = QUOTES.history(s_, rng)
+                out[s_] = QUOTES.history(s_, rng, user_currency())
             except quotes_mod.QuoteError:
                 continue
         self._json(200, {"series": out})
@@ -2893,7 +2922,7 @@ def parse_quota(tok):
     m = re.fullmatch(r"(\d+(?:\.\d+)?)%", t)
     if m:
         return "frac", float(m.group(1)) / 100
-    m = re.fullmatch(r"(\d+(?:\.\d+)?)(€|eur|euro)", t)
+    m = re.fullmatch(r"(\d+(?:\.\d+)?)(€|\$|£|¥|eur|euro|usd|gbp|chf)", t)
     if m:
         return "eur", float(m.group(1))
     m = re.fullmatch(r"\d+(?:\.\d+)?", t)
@@ -2997,11 +3026,11 @@ def shared_add(text, chat, payer_name=None):
         with_names = split_names(m.group(1))
         t = t[:m.start()].strip()
     else:  # "condivisa 90 cena tony 1/3 io 2/3": nomi con quota anche senza "con"
-        pairs = re.findall(r"(?:^|\s)([^\s\d/%€]+)\s+(\d+(?:[.,]\d+)?\s*(?:/\s*\d+|%|€))(?=\s|$)", t)
+        pairs = re.findall(r"(?:^|\s)([^\s\d/%€$£]+)\s+(\d+(?:[.,]\d+)?\s*(?:/\s*\d+|%|€|\$|£))(?=\s|$)", t)
         if pairs:
             for nm, q in pairs:
                 with_names.append(f"{nm} {q}")
-            t = re.sub(r"(?:^|\s)([^\s\d/%€]+)\s+(\d+(?:[.,]\d+)?\s*(?:/\s*\d+|%|€))(?=\s|$)", " ", t).strip()
+            t = re.sub(r"(?:^|\s)([^\s\d/%€$£]+)\s+(\d+(?:[.,]\d+)?\s*(?:/\s*\d+|%|€|\$|£))(?=\s|$)", " ", t).strip()
     clean = []
     for entry in with_names:  # "tony 1/3", "2/3 denis", "io 60%"
         toks = entry.split()
@@ -3018,7 +3047,7 @@ def shared_add(text, chat, payer_name=None):
         a = parse_amount(w) if amt is None else None
         if a is not None:
             amt = a
-        elif norm(w) not in ("euro", "eur", "€", "di", "per"):
+        elif norm(w) not in CUR_WORDS | {"di", "per"}:
             desc.append(w)
     if not amt:
         raise Reply("Manca l'importo 🤔\nEsempio: <b>condivisa 60 cena con marco e giulia</b>")
@@ -3153,7 +3182,7 @@ def shared_settle(pid, amount, chat, direction=None):
 def shared_settle_cmd(text, chat, direction=None):
     words = text.split()
     amt = next((parse_amount(w) for w in words if parse_amount(w) is not None), None)
-    names = [w for w in words if parse_amount(w) is None and norm(w) not in ("con", "a", "da", "mi", "ha", "dato", "ho", "€", "euro")]
+    names = [w for w in words if parse_amount(w) is None and norm(w) not in {"con", "a", "da", "mi", "ha", "dato", "ho"} | CUR_WORDS]
     st = store.read()
     ids, _ = find_people(json.loads(json.dumps(st)), names, create=False)
     if len(ids) != 1:
@@ -4415,7 +4444,7 @@ def refresh_prices(items):
         if not sym or x.get("auto") is False:
             continue
         try:
-            got[x["id"]] = QUOTES.quote(sym)
+            got[x["id"]] = QUOTES.quote(sym, user_currency())
         except quotes_mod.QuoteError:
             continue
     return got
@@ -4486,11 +4515,6 @@ def _invest_daily_user(u, d):
         if mailer.configured:
             email_user(u, subj, "".join(f"<p style=\"margin:0 0 6px\">{esc(x)}</p>" for x in lines), "Apri gli investimenti",
                        f"{app_url()}/#/investimenti")
-
-
-def eur(v):
-    s = f"{invest.num(v):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
-    return s + " €"
 
 
 def fmt_n(v):

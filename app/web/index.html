@@ -121,9 +121,25 @@ const uid = () => Math.random().toString(36).slice(2, 10);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const hue = i => { const h = (i * 67 + 20) % 360; return h >= 70 && h <= 185 ? (h + 125) % 360 : h; };  // niente verdi: il verde è solo per gli importi positivi
 const fmt = n => n.toLocaleString('it-IT', {maximumFractionDigits: 2});
-const EUR = n => ((isFinite(n) && Math.abs(n) >= 0.005) ? n : 0).toLocaleString('it-IT', {style: 'currency', currency: 'EUR'});
+/* Valuta dell'utente (Impostazioni → Valuta): cambia come si vedono gli importi, non li converte. */
+const CUR = () => (typeof state === 'object' && state && /^[A-Z]{3}$/.test(state.currency || '')) ? state.currency : 'EUR';
+const _curFmt = {};
+// useGrouping 'always': «1.234,56 €» anche con 4 cifre, come nelle risposte dell'assistente e nelle email
+const curFmt = c => _curFmt[c] || (_curFmt[c] = (() => { for (const o of [{useGrouping: 'always'}, {}]) for (const cc of [c, 'EUR']) { try { return new Intl.NumberFormat('it-IT', {style: 'currency', currency: cc, ...o}); } catch (e) {} } })());
+const EUR = n => curFmt(CUR()).format((isFinite(n) && Math.abs(n) >= 0.005) ? n : 0);
+const CURSYM = () => (curFmt(CUR()).formatToParts(0).find(x => x.type === 'currency') || {value: CUR()}).value;
+const CURDEC = () => curFmt(CUR()).resolvedOptions().maximumFractionDigits;
+/* importo da modificare: niente separatore delle migliaia e i decimali della valuta (6 → «6,00») */
+const amtIn = v => (v === '' || v == null) ? '' : Number(v).toFixed(CURDEC()).replace('.', ',');
+/* importo da leggere, senza simbolo: «2.146,50» */
+const amtShow = v => (v === '' || v == null) ? '' : curFmt(CUR()).formatToParts(Number(v)).filter(x => x.type !== 'currency' && x.type !== 'literal').map(x => x.value).join('');
 const PCT = n => (isFinite(n) ? n : 0).toLocaleString('it-IT', {maximumFractionDigits: 2, signDisplay: 'exceptZero'}) + '%';
-const num = v => { const n = parseFloat(String(v ?? '').replace(/\s|€/g, '').replace(',', '.')); return isNaN(n) ? 0 : n; };
+const num = v => {
+  let t = String(v ?? '').replace(/[^\d,.\-]/g, '');   // via simboli di valuta, codici e spazi
+  if (t.includes(',') && t.includes('.')) t = t.lastIndexOf(',') > t.lastIndexOf('.') ? t.replace(/\./g, '').replace(',', '.') : t.replace(/,/g, '');
+  else if (/^-?\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '');  // 2.146 = duemilacentoquarantasei
+  else t = t.replace(',', '.');
+  const n = parseFloat(t); return isNaN(n) ? 0 : n; };
 const numIn = v => (v === '' || v == null || v === 0) ? '' : String(v).replace('.', ',');
 const isEmpty = v => v === '' || v == null;
 const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -309,6 +325,7 @@ function migrate(s) {
   if (!s.expenses) s.expenses = {categories: ['Casa', 'Spesa alimentare', 'Bollette', 'Trasporti', 'Salute', 'Svago', 'Abbonamenti', 'Stipendio', 'Altro'], items: []};
   if (!s.expenses.shared) s.expenses.shared = {people: [], items: [], settlements: []};
   if (!s.investments) s.investments = {items: []};
+  if (!/^[A-Z]{3}$/.test(s.currency || '')) s.currency = 'EUR';
   if (!Array.isArray(s.trips)) s.trips = [];
   if (!s.calendar || !Array.isArray(s.calendar.events)) s.calendar = {events: []};
   if (!s.icons || typeof s.icons !== 'object') s.icons = {};
@@ -790,7 +807,7 @@ function renderExpenses() {
             <td><input class="cell wide" data-k="desc" value="${esc(x.desc)}" placeholder="Descrizione" aria-label="Descrizione" ${x.shared ? 'title="La tua quota di una spesa condivisa"' : ''}></td>
             <td><select data-k="category" aria-label="Categoria">${catOptions(x.category)}</select></td>
             <td><select data-k="type" aria-label="Tipo"><option value="out" ${x.type === 'out' ? 'selected' : ''}>Uscita</option><option value="in" ${x.type === 'in' ? 'selected' : ''}>Entrata</option></select></td>
-            <td><input class="cell num ${x.type === 'in' ? 'pos' : 'neg'}" data-k="amount" inputmode="decimal" value="${numIn(x.amount)}" aria-label="Importo"></td>
+            <td class="amtc"><span class="amtw"><input class="cell num ${x.type === 'in' ? 'pos' : 'neg'}" data-k="amount" inputmode="decimal" value="${esc(amtShow(x.amount))}" aria-label="Importo in ${esc(curName(CUR()))}"><span class="cur" aria-hidden="true">${esc(CURSYM())}</span></span></td>
             <td class="del"><button data-del title="Elimina" aria-label="Elimina">${ico('trash', 18)}</button></td>
           </tr>`).join('')}</tbody>
         </table></div>
@@ -826,6 +843,12 @@ function renderExpenses() {
     const k = e.target.dataset.k;
     if (k === 'date' || k === 'type' || k === 'category') renderMain();
   });
+  body.addEventListener('focusin', e => {  // in modifica: il numero semplice (2146,50), più comodo da correggere
+    if (e.target.dataset.k === 'amount') { const x = rowItem(e.target); if (x) e.target.value = amtIn(x.amount); }
+  });
+  body.addEventListener('focusout', e => {  // finita la modifica: di nuovo da leggere (2.146,50)
+    if (e.target.dataset.k === 'amount') { const x = rowItem(e.target); if (x) e.target.value = amtShow(x.amount); }
+  });
   body.addEventListener('click', e => {
     if (!e.target.closest('[data-del]')) return;
     const x = rowItem(e.target), i = E.items.indexOf(x); E.items.splice(i, 1);
@@ -854,7 +877,7 @@ function parseQuota(str, eur) {
   if (m && !eur && +m[2]) return {k: 'frac', v: +m[1] / +m[2]};
   m = t.match(/^(\d+(?:\.\d+)?)%$/);
   if (m && !eur) return {k: 'frac', v: +m[1] / 100};
-  m = t.match(/^(\d+(?:\.\d+)?)(€|eur|euro)?$/i);
+  m = t.match(/^(\d+(?:\.\d+)?)(€|eur|euro|\$|£|¥|[a-z]{3})?$/i);
   if (m) return {k: eur || m[2] ? 'eur' : 'part', v: +m[1]};
   return {k: 'bad'};
 }
@@ -979,7 +1002,7 @@ function renderShared() {
     if (e.target.closest('[data-pfilter]')) { ui.shPerson = ui.shPerson === p.id ? null : p.id; renderMain(); return; }
     if (e.target.closest('[data-settle]')) {
       formSheet({title: `Saldo con ${p.name}`, save: 'Registra',
-        fields: [{name: 'v', label: b > 0 ? `Quanto ti ha dato ${p.name} (€)` : `Quanto hai dato a ${p.name} (€)`, value: numIn(Math.abs(b)), inputmode: 'decimal', required: true}],
+        fields: [{name: 'v', label: b > 0 ? `Quanto ti ha dato ${p.name} (${CURSYM()})` : `Quanto hai dato a ${p.name} (${CURSYM()})`, value: numIn(Math.abs(b)), inputmode: 'decimal', required: true}],
         validate: d => num(d.v) > 0 ? '' : 'Scrivi un importo maggiore di zero.',
         onSave: d => { S.settlements.push({id: uid(), date: today(), from: b > 0 ? p.id : ME, to: b > 0 ? ME : p.id, amount: cents(Math.abs(num(d.v)))}); save(); renderMain(); }});
       return;
@@ -1185,7 +1208,7 @@ function invDonut(by, total) {
   let acc = 0; const C = 2 * Math.PI * 15.9;
   const segs = by.map(([t, v]) => { const p = v / total * 100, s = `<circle cx="21" cy="21" r="15.9" fill="none" style="stroke:${INV_COL[t] || INV_COL.Altro}" stroke-width="6" stroke-dasharray="${(p * C / 100).toFixed(3)} ${(C - p * C / 100).toFixed(3)}" stroke-dashoffset="${(C / 4 - acc * C / 100).toFixed(3)}"/>`; acc += p; return s; }).join('');
   return `<svg viewBox="0 0 42 42" width="140" height="140" role="img" aria-label="Allocazione per tipo" class="idonut">${segs}
-    <text x="21" y="20.5" text-anchor="middle" class="dv">${esc(kfmt(total))} €</text><text x="21" y="25.5" text-anchor="middle" class="dl">${INV().items.length} ${INV().items.length === 1 ? 'titolo' : 'titoli'}</text></svg>`;
+    <text x="21" y="20.5" text-anchor="middle" class="dv">${esc(kfmt(total))} ${esc(CURSYM())}</text><text x="21" y="25.5" text-anchor="middle" class="dl">${INV().items.length} ${INV().items.length === 1 ? 'titolo' : 'titoli'}</text></svg>`;
 }
 const spark = (a, up) => { if (!a || a.length < 2) return ''; const lo = Math.min(...a), hi = Math.max(...a) || 1, w = 72, h = 22;
   return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true"><polyline points="${a.map((v, i) => (i / (a.length - 1) * w).toFixed(1) + ',' + (2 + (hi - v) / ((hi - lo) || 1) * (h - 4)).toFixed(1)).join(' ')}" fill="none" style="stroke:${up ? 'var(--pos)' : 'var(--danger)'}" stroke-width="1.6"/></svg>`; };
@@ -1362,7 +1385,7 @@ function pacSheet(p0) {
     <div class="sh-h"><button type="button" class="more" data-x aria-label="Chiudi">${ico('x', 22)}</button><b style="flex:1;font-size:17px;text-align:center">${isNew ? 'Nuovo piano di accumulo' : 'Piano di accumulo'}</b><button class="primary" type="submit" style="margin-right:8px">${isNew ? 'Crea' : 'Salva'}</button></div>
     <div class="sh-b apf ivf">
       <label class="fl">Titolo<select class="field" id="pcI">${I.items.map(x => `<option value="${x.id}" ${x.id === p.item ? 'selected' : ''}>${esc(x.name || x.symbol || 'Senza nome')}${x.symbol ? ' · ' + esc(x.symbol) : ''}</option>`).join('')}<option value="__new">+ Un altro titolo…</option></select></label>
-      <div class="ivg"><label class="fl">Importo<span class="ivcur"><input class="field" id="pcA" inputmode="decimal" value="${numIn(p.amount)}" required><span class="muted" aria-hidden="true">€</span></span></label>
+      <div class="ivg"><label class="fl">Importo<span class="ivcur"><input class="field" id="pcA" inputmode="decimal" value="${numIn(p.amount)}" required><span class="muted" aria-hidden="true">${esc(CURSYM())}</span></span></label>
         <label class="fl">Ogni<select class="field" id="pcE">${PAC_EVERY.map(([v, l]) => `<option value="${v}" ${v === +p.every ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
       <div class="ivg"><label class="fl">Giorno del mese<input class="field" id="pcD" type="number" min="1" max="31" inputmode="numeric" value="${+p.day || 1}"></label>
         <label class="fl">A partire da<input class="field" id="pcS" type="date" value="${esc(p.start)}"></label></div>
@@ -2306,7 +2329,7 @@ function expenseSheet(o = {}) {
     <div class="sh-h"><b class="fs-t" style="flex:1;font-size:18px;padding-left:8px">Nuova spesa</b><button type="button" class="more" data-x aria-label="Chiudi">${ico('x', 22)}</button></div>
     <div class="sh-b xs-b">
       <div class="xs-top">
-        <label class="xs-amt"><span aria-hidden="true">€</span><input name="amt" inputmode="decimal" placeholder="0,00" aria-label="Importo" autocomplete="off"></label>
+        <label class="xs-amt"><span aria-hidden="true">${esc(CURSYM())}</span><input name="amt" inputmode="decimal" placeholder="0,00" aria-label="Importo" autocomplete="off"></label>
         <div class="xs-type" role="radiogroup" aria-label="Tipo"><button type="button" role="radio" data-t="out">Uscita</button><button type="button" role="radio" data-t="in">Entrata</button></div>
       </div>
       <label class="xs-f">Descrizione<input name="desc" maxlength="120" placeholder="es. Cena da Mario" autocomplete="off"></label>
@@ -2323,7 +2346,7 @@ function expenseSheet(o = {}) {
             <div class="xs-found" hidden role="listbox"></div></div>
           <div class="xs-2">
             <label class="xs-f">Ha pagato<select name="payer"></select></label>
-            <label class="xs-f">Divisione<select name="mode"><option value="equal">In parti uguali</option><option value="quote">A quote (1/3, 40%)</option><option value="eur">Importi in €</option></select></label>
+            <label class="xs-f">Divisione<select name="mode"><option value="equal">In parti uguali</option><option value="quote">A quote (1/3, 40%)</option><option value="eur">Importi in ${esc(CURSYM())}</option></select></label>
           </div>
           <div class="xs-q" hidden></div>
           <div class="xs-line"></div>
@@ -2774,6 +2797,7 @@ function settingsSheet() {
   const sh = openSheet(`<div class="sh-h"><button class="more" data-x aria-label="Chiudi">${ico('x', 22)}</button><b style="flex:1;font-size:17px">Impostazioni</b></div>
     <div class="sh-b">
       <button class="set-row" data-s="look"><span class="muted">${ico('sun', 20)}</span><span class="nm">Aspetto<small>${{auto: 'Automatico', light: 'Chiaro', dark: 'Scuro', warm: 'Luce calda'}[LOOK.get().theme]}${LOOK.get().night ? ' · luce calda la sera' : ''}</small></span>${ico('chev', 18)}</button>
+      <button class="set-row" data-s="cur"><span class="muted">${ico('wallet', 20)}</span><span class="nm">Valuta<small>${esc(curName(CUR()))} · ${esc(EUR(1234.56))}</small></span>${ico('chev', 18)}</button>
       <button class="set-row" data-s="menu"><span class="muted">${ico('grip', 20)}</span><span class="nm">Personalizza menu<small>Ordine delle sezioni e quelle da nascondere</small></span>${ico('chev', 18)}</button>
       ${USER ? `<button class="set-row" data-s="profile"><span class="muted">${ico('user', 20)}</span><span class="nm">Profilo<small>Nome, password, sicurezza, sessioni</small></span>${ico('chev', 18)}</button>` : ''}
       <button class="set-row" data-s="exp"><span class="muted">${ico('down', 20)}</span><span class="nm">Esporta backup<small>Scarica tutti i tuoi dati in un file</small></span></button>
@@ -2802,6 +2826,7 @@ function settingsSheet() {
     const k = b.dataset.s; closeSheet();
     if (k === 'menu') menuSheet();
     else if (k === 'look') lookSheet();
+    else if (k === 'cur') currencySheet();
     else if (k === 'help') instructionsSheet();
     else if (k === 'contact') contactAddrSheet();
     else if (k === 'legal') legalSheet();
@@ -2813,6 +2838,35 @@ function settingsSheet() {
   });
 }
 $('#setBtn').onclick = () => { closeNav(); settingsSheet(); };
+
+/* ---- Valuta: solo come si vedono gli importi (non li converte), per tutto l'account */
+const CUR_TOP = ['EUR', 'USD', 'GBP', 'CHF', 'JPY', 'CAD', 'AUD', 'SEK', 'NOK', 'DKK', 'PLN', 'CZK', 'RON', 'HUF', 'BRL', 'CNY', 'INR'];
+function curName(c) {
+  try { const n = new Intl.DisplayNames(['it'], {type: 'currency'}).of(c); return n ? n[0].toUpperCase() + n.slice(1) : c; } catch (e) { return c; }
+}
+function currencySheet() {
+  let all = CUR_TOP;
+  try { all = [...new Set([...CUR_TOP, ...Intl.supportedValuesOf('currency')])]; } catch (e) {}
+  const row = c => `<button type="button" class="set-row cur-row" role="radio" aria-checked="${c === CUR()}" data-c="${c}"><span class="nm">${esc(curName(c))}<small>${esc(c)}</small></span><span class="cur-ex">${esc(curFmt(c).format(1234.56))}</span>${c === CUR() ? `<span class="cur-ok">${ico('check', 18, 2.4)}</span>` : '<span class="cur-ok"></span>'}</button>`;
+  const sh = openSheet(`<div class="sh-h"><button class="more" data-x aria-label="Chiudi">${ico('x', 22)}</button><b style="flex:1;font-size:17px" id="curT">Valuta</b></div>
+    <div class="sh-b">
+      <p class="muted" style="margin:0 4px 12px;font-size:13.5px;line-height:1.5">Cambia come vedi gli importi in tutta l'app, non li converte. Vale per il tuo account, su tutti i dispositivi. I prezzi di borsa presi dall'ISIN arrivano già nella valuta scelta.</p>
+      <div role="radiogroup" aria-labelledby="curT" id="curTop">${CUR_TOP.slice(0, 4).concat(CUR_TOP.includes(CUR()) && CUR_TOP.indexOf(CUR()) >= 4 ? [CUR()] : CUR_TOP.includes(CUR()) ? [] : [CUR()]).map(row).join('')}</div>
+      <label class="xs-f" style="margin:12px 4px 4px">Cerca un'altra valuta<input id="curQ" placeholder="es. dollaro canadese, CAD" autocomplete="off"></label>
+      <div role="radiogroup" aria-label="Risultati" id="curRes"></div>
+    </div>`, true);
+  sh.querySelector('[data-x]').onclick = closeSheet;
+  const q = sh.querySelector('#curQ'), res = sh.querySelector('#curRes');
+  q.oninput = () => {
+    const t = q.value.trim().toLowerCase();
+    res.innerHTML = t ? all.filter(c => c.toLowerCase().includes(t) || curName(c).toLowerCase().includes(t)).slice(0, 12).map(row).join('') || '<p class="muted" style="margin:8px 4px">Nessuna valuta trovata.</p>' : '';
+  };
+  sh.addEventListener('click', e => {
+    const b = e.target.closest('[data-c]'); if (!b) return;
+    state.currency = b.dataset.c; save(); closeSheet(); render();
+    toast(`Valuta: ${curName(state.currency)} (${EUR(1234.56)}).`);
+  });
+}
 
 /* ---------- PROSSIMO VIAGGIO (Home) ---------- */
 function loadNextTrip() {
@@ -2978,7 +3032,7 @@ function renderTrip(t) {
         <section class="pnl"><h2>${ico('wallet', 18)} Spese del viaggio</h2>
           <div><span class="muted" style="font-size:12px">Spese dal ${fmtD(t.start)} al ${fmtD(t.end || t.start)}</span><div class="big" style="font-size:24px;font-weight:600">${EUR(tot)}</div></div>
           ${spent.slice(0, 8).map(x => `<div style="display:flex;justify-content:space-between;font-size:13px;gap:8px"><span>${esc(x.desc || x.category)} <span class="muted">· ${fmtD(x.date)}</span></span><span class="muted">${EUR(num(x.amount))}</span></div>`).join('')}
-          <form class="addform" id="tpExp" style="margin:0"><input class="field" id="teD" placeholder="Spesa… es. Hotel" style="flex:1;min-width:0"><input class="field" id="teA" inputmode="decimal" placeholder="€" style="width:80px;text-align:right"><button class="ghost" aria-label="Aggiungi spesa">${ico('plus', 18, 2.2)}</button></form>
+          <form class="addform" id="tpExp" style="margin:0"><input class="field" id="teD" placeholder="Spesa… es. Hotel" style="flex:1;min-width:0"><input class="field" id="teA" inputmode="decimal" placeholder="${esc(CURSYM())}" style="width:80px;text-align:right"><button class="ghost" aria-label="Aggiungi spesa">${ico('plus', 18, 2.2)}</button></form>
         </section>
         <section class="pnl"><h2>${ico('note', 18)} Note</h2><textarea class="field tnotes" id="tpNotes" placeholder="Voli, hotel, codici di prenotazione, idee…">${esc(t.notes || '')}</textarea></section>
       </div>

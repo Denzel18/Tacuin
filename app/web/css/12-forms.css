@@ -159,3 +159,18 @@ select.field{-webkit-appearance:none;appearance:none;padding-right:30px;cursor:p
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%238b8580' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")!important;background-repeat:no-repeat!important;background-position:right 10px center!important;background-size:12px 8px!important}
 input[type=date],input[type=time]{-webkit-appearance:none;appearance:none}
 input[type=date]::-webkit-date-and-time-value,input[type=time]::-webkit-date-and-time-value{text-align:left;margin:0}
+
+/* importi con la valuta (tabella Spese): il simbolo resta fermo accanto al numero */
+.amtc{white-space:nowrap}
+.amtw{display:flex;align-items:center;justify-content:flex-end;gap:4px;padding-right:8px}
+.amtw .cell.num{flex:1;min-width:0;padding-right:0}
+.amtw .cur{color:var(--muted);font-size:.92em;flex:none}
+/* scelta della valuta */
+.cur-row{width:100%;text-align:left}
+.cur-row .cur-ex{color:var(--muted);font-variant-numeric:tabular-nums;font-size:14px;white-space:nowrap}
+.cur-row .cur-ok{width:22px;display:grid;place-items:center;color:var(--accent-t);flex:none}
+.cur-row[aria-checked=true] .nm{font-weight:600}
+.amtw .cell.num{min-width:9ch}
+.xt td.amtc{min-width:136px}
+@media (max-width:760px){.xt td.amtc{min-width:0}}
+@media (max-width:760px){.xt td:nth-child(2){grid-column:1/4}.xt td:nth-child(5){grid-column:4/7}}
