@@ -86,6 +86,8 @@
 .xs-f{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--muted);min-width:0}
 .xs-f input,.xs-f select,.xs-addp input,.xs-qr input{border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;color:var(--text);font:inherit;font-size:16px;min-height:44px;padding:0 2px;outline:0;width:100%;min-width:0;box-sizing:border-box}
 .xs-f input:focus,.xs-f select:focus,.xs-addp input:focus,.xs-qr input:focus{border-bottom-color:var(--accent)}
+.xs-f select{-webkit-appearance:none;appearance:none;padding-right:24px;cursor:pointer;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%238b8580' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 4px center;background-size:12px 8px}
+.xs-f input,.xs-f select{height:44px}
 .xs-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .xs-line{height:1px;background:var(--line);margin:2px 12px}
 .xs-share,.xs-sbody{display:flex;flex-direction:column;gap:14px}
