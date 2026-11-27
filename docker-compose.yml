@@ -19,7 +19,7 @@ services:
     depends_on:
       - vision
 
-  # Lettura degli scontrini da foto (OpenCV + Tesseract). Non conserva le immagini.
+  # Lettura degli scontrini da foto (OpenCV + PP-OCRv6 tiny). Non conserva le immagini.
   vision:
     build: ./vision
     # image: ghcr.io/denzel18/mypersonalbrain-vision:latest

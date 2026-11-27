@@ -288,7 +288,7 @@ def avvia_vision():
     gia = health_vision()
     if gia:
         S.log(f"Servizio scontrini già acceso sulla porta {VISION_PORT}")
-        v.update({"attivo": True, "avviato_da_questa_sessione": False, **{k: gia.get(k) for k in ("opencv", "tesseract")}})
+        v.update({"attivo": True, "avviato_da_questa_sessione": False, **{k: gia.get(k) for k in ("engine",)}})
         return True, False
     c, out = run(["docker", "--version"], timeout=15)
     if c:
@@ -312,8 +312,8 @@ def avvia_vision():
     for _ in range(60):
         h = health_vision()
         if h:
-            S.log(f"Servizio scontrini pronto (OCR: {h.get('tesseract', '?')})")
-            v.update({"attivo": True, "avviato_da_questa_sessione": True, **{k: h.get(k) for k in ("opencv", "tesseract")}})
+            S.log(f"Servizio scontrini pronto (OCR: {h.get('engine', '?')})")
+            v.update({"attivo": True, "avviato_da_questa_sessione": True, **{k: h.get(k) for k in ("engine",)}})
             return True, True
         time.sleep(1)
     S.log(f"Il servizio scontrini non risponde sulla porta {VISION_PORT}: proseguo senza", "ERROR")

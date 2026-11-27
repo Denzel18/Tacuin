@@ -17,9 +17,7 @@ RUN apt-get update \
 RUN pip install --no-cache-dir cryptography==50.0.2
 
 WORKDIR /app
-COPY *.py ./
-COPY web ./web
-COPY vendor ./vendor
+COPY app/ ./
 
 USER app
 VOLUME /data

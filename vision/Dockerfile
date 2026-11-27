@@ -1,11 +1,11 @@
-# Servizio "vision": OpenCV + Tesseract (italiano) per leggere gli scontrini.
+# Servizio "vision": OpenCV + PP-OCRv6 tiny (ONNX Runtime) per leggere gli scontrini.
 FROM python:3.12-slim
 
-ENV PYTHONUNBUFFERED=1 PORT=8090 OCR_LANGS=ita+eng OMP_THREAD_LIMIT=2
+ENV PYTHONUNBUFFERED=1 PORT=8090 OCR_THREADS=2
 
 RUN apt-get update \
  && apt-get upgrade -y --no-install-recommends \
- && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-ita tesseract-ocr-eng libglib2.0-0 \
+ && apt-get install -y --no-install-recommends libglib2.0-0 \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --uid 1000 --create-home app
 
@@ -13,7 +13,8 @@ COPY requirements.txt /tmp/requirements.txt
 RUN pip install --no-cache-dir -r /tmp/requirements.txt
 
 WORKDIR /app
-COPY app.py ./
+COPY app.py receipt.py ppocr.py ./
+COPY models ./models
 USER app
 EXPOSE 8090
 

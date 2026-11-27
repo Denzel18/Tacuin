@@ -24,14 +24,18 @@ tacuin\
 │   ├── linux\                         gli stessi, in versione .sh (anche Mac)
 │   └── avvio_test.py                  l'avvio per i test usato da entrambi
 ├── deploy\                            server in cloud: Docker, Caddy, backup; deploy\gcp\deploy.sh per Google Cloud
-├── server.py                          web server, API, assistente, inviti, notifiche
-├── webpush.py                         notifiche push del browser (Web Push con VAPID, nessun servizio esterno)
-├── iam.py                             database SQLite, utenti, ruoli, sessioni, registro attività
-├── brain.py                           "cervello": Naive Bayes, domande, insight
-├── notify.py                          email (SMTP) e promemoria
-├── travel.py                          viaggi: luoghi e meteo (Open-Meteo)
-├── web\index.html                     la web app
-├── vision\                            servizio scontrini: OpenCV + Tesseract (container separato)
+├── app\                               il codice dell'app
+│   ├── server.py                      web server, API, assistente, inviti, notifiche, attività pianificate
+│   ├── iam.py                         database SQLite, utenti, ruoli, sessioni, registro attività
+│   ├── brain.py · nutri.py            assistente: spese e appuntamenti, cibo nel diario
+│   ├── agenda.py · fit.py · travel.py calendario, palestra, viaggi (meteo Open-Meteo)
+│   ├── invest.py · quotes.py          investimenti e quotazioni dall'ISIN
+│   ├── food.py                        alimenti (Open Food Facts)
+│   ├── notify.py · webpush.py         email (SMTP) e notifiche push (VAPID, nessun servizio esterno)
+│   ├── shield.py · legal.py · garmin.py  protezione da attacchi, privacy e condizioni, Garmin
+│   └── web\                           la web app (index.html, css\, foods.js)
+├── server.py                          avvia l'app (python server.py): punta ad app\server.py
+├── vision\                            servizio scontrini: OpenCV + PP-OCRv6 tiny (container separato)
 ├── data\                              database, backup e log (creata al primo avvio)
 ├── .env.example                       modello della configurazione
 └── Dockerfile, docker-compose.yml     per Docker / cloud
@@ -261,9 +265,9 @@ Dall'assistente: **diario: oggi giornata lenta e bella** aggiunge il testo alla 
 
 ### Struttura del codice
 
-- `server.py` — server HTTP (solo libreria standard), API, notifiche, attività pianificate; moduli a parte per agenda, assistente (`brain.py`, `nutri.py`), investimenti (`invest.py`, `quotes.py`), alimenti (`food.py`).
-- `web/index.html` — l'app (una pagina); gli stili sono in `web/css/`, un file per argomento, caricati in ordine numerico (l'ordine conta). Il server aggiunge ai link una versione calcolata dal contenuto, così dopo un aggiornamento il browser non usa file vecchi.
-- `web/foods.js` — tabella degli alimenti generici.
+- `app/server.py` — server HTTP (solo libreria standard), API, notifiche, attività pianificate; moduli a parte per agenda, assistente (`brain.py`, `nutri.py`), investimenti (`invest.py`, `quotes.py`), alimenti (`food.py`).
+- `app/web/index.html` — l'app (una pagina); gli stili sono in `app/web/css/`, un file per argomento, caricati in ordine numerico (l'ordine conta). Il server aggiunge ai link una versione calcolata dal contenuto, così dopo un aggiornamento il browser non usa file vecchi.
+- `app/web/foods.js` — tabella degli alimenti generici.
 
 ### Sicurezza e protezione da attacchi
 
@@ -372,11 +376,13 @@ Fotografa lo scontrino e l'app compila la spesa da sola: negozio, totale, data e
 - dalla **web app**: pulsante **+** → *Scansiona scontrino*, oppure *Scansiona scontrino* in Spese, o la fotocamera nella chat. Scegli **«Scatta una foto»** o **«Carica dalla galleria»**; prima di salvare controlli e correggi i dati, oppure la trasformi in una spesa condivisa.
 
 **Come funziona:** il servizio `vision` gira in un **container separato**:
-1. OpenCV trova lo scontrino nella foto, lo raddrizza e ne migliora il contrasto;
-2. Tesseract legge il testo in italiano;
+1. OpenCV trova lo scontrino nella foto e lo raddrizza;
+2. **PP-OCRv6 tiny** (PaddleOCR, ~6 MB, eseguito con ONNX Runtime) trova le righe e le legge, accenti ed € compresi;
 3. delle regole pensate per gli scontrini italiani estraggono TOTALE (anche "TOTALE COMPLESSIVO" o "IMPORTO PAGATO", ignorando subtotali, sconti e resto), data e ora, P.IVA, negozio (riconosce le catene più comuni) e articoli.
 
 Ogni campo ha un indice di sicurezza: quelli incerti sono segnati *da controllare*. **Le foto non vengono salvate.**
+
+**Leggero a riposo:** il servizio è solo un piccolo server (~20 MB). Ogni foto la legge un processo avviato per l'occasione, che carica OpenCV e il modello, risponde in circa mezzo secondo e poi esce: la memoria (~200 MB per quel mezzo secondo) torna subito libera. Un solo scontrino alla volta (`VISION_PARALLEL`). Provenienza e impronte dei modelli: [vision/models/README.md](vision/models/README.md); prova automatica: `python vision/tests/test_receipt.py`.
 
 **Avviarlo:**
 - **Con Docker** (cloud, o tutto in Docker): `docker compose up -d` avvia sia il tracker sia `vision`, già collegati (`VISION_URL=http://vision:8090` è il valore standard). `deploy.sh up` e `update.sh` avviano **prima** `vision`, aspettano che risponda e alla fine controllano che la lettura funzioni («Scontrini da foto: attivi»).
@@ -405,7 +411,7 @@ Tutte le modifiche (nuova colonna, opzioni di un elenco, categorie, rinomina, da
 
 ### Privacy e condizioni d'uso
 
-- **/privacy** (informativa, artt. 13-14 GDPR) e **/condizioni** (condizioni d'uso della versione di prova) sono pagine pubbliche, collegate dal piè di pagina, dalla pagina di accesso, dalle Istruzioni e dalle email d'invito. I testi sono in `legal.py`: sono una bozza scritta sul funzionamento reale dell'app, da far rivedere a un professionista.
+- **/privacy** (informativa, artt. 13-14 GDPR) e **/condizioni** (condizioni d'uso della versione di prova) sono pagine pubbliche, collegate dal piè di pagina, dalla pagina di accesso, dalle Istruzioni e dalle email d'invito. I testi sono in `app/legal.py`: sono una bozza scritta sul funzionamento reale dell'app, da far rivedere a un professionista.
 - I **dati del titolare** (nome, indirizzo, email per la privacy) li inserisce il root in **Impostazioni → Dati del titolare**, oppure `PRIVACY_OWNER`, `PRIVACY_ADDRESS`, `PRIVACY_EMAIL` nel `.env`. Finché mancano, nelle pagine compare un segnaposto arancione.
 - Chi chiede l'accesso conferma tre cose: informativa e 18 anni, condizioni d'uso, approvazione specifica delle clausole (artt. 1341-1342 c.c.). Data e versione vengono salvate. Quando i testi cambiano (`legal.VERSION`), a ogni utente viene chiesto di accettare di nuovo.
 - **Garmin e file .FIT** richiedono il consenso esplicito ai dati sulla salute (art. 9 GDPR). «Scollega» revoca il consenso e cancella passi, battito e attività importate.
@@ -678,6 +684,6 @@ docker compose logs -f                       :: log in Docker
 
 Tacuìn è distribuito con licenza **GNU Affero General Public License v3.0** (AGPL-3.0): puoi usarlo, studiarlo, modificarlo e ridistribuirlo. Se metti online una versione modificata, devi offrire ai suoi utenti il codice sorgente delle tue modifiche, con la stessa licenza: basta impostare `SOURCE_URL` nel file `.env` con il link al tuo fork (compare in fondo a ogni pagina, alla voce «Codice sorgente»). Testo completo in [LICENSE](LICENSE).
 
-Logo e simbolo hanno una licenza a parte, in [brand/LICENSE.md](brand/LICENSE.md). Le librerie in `web/vendor` mantengono le loro licenze.
+Logo e simbolo hanno una licenza a parte, in [brand/LICENSE.md](brand/LICENSE.md). Le librerie in `app/web/vendor` mantengono le loro licenze.
 
 Per segnalare un problema di sicurezza leggi [SECURITY.md](SECURITY.md).

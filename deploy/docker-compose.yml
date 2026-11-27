@@ -40,7 +40,7 @@ services:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
 
-  # Lettura scontrini da foto (OpenCV + Tesseract). Non conserva le immagini.
+  # Lettura scontrini da foto (OpenCV + PP-OCRv6 tiny). Non conserva le immagini.
   vision:
     image: ${TACUIN_IMAGE:-ghcr.io/denzel18/tacuin}-vision:${TAG:-latest}
     restart: unless-stopped

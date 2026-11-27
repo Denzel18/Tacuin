@@ -7,5 +7,6 @@ comandi/
 .git
 .github
 .gitattributes
-__pycache__/
+**/__pycache__/
+*.pyc
 vision/
