@@ -61,6 +61,7 @@ window.lookApply = function (p) {
 <link rel="stylesheet" href="/css/17-menu.css?v=ASSETV">
 <link rel="stylesheet" href="/css/18-accessibility.css?v=ASSETV">
 <link rel="stylesheet" href="/css/19-dashboard.css?v=ASSETV">
+<link rel="stylesheet" href="/css/20-hub.css?v=ASSETV">
 </head>
 <body>
 <div id="auth" class="auth" role="main" hidden></div>
@@ -378,8 +379,8 @@ async function pushRemote() {
   if (inflight) { again = true; return; }
   inflight = true; dirty = false;
   try {
-    const r = await fetch('api/state', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({rev, state})});
-    if (r.status === 401) { location.reload(); return; }
+    const r = await fetch('api/state', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({rev, state, owner: USER?.id})});
+    if (r.status === 401 || r.status === 403) { location.reload(); return; }
     const j = await r.json();
     if (r.status === 409) { applyRemote(j); toast('Sono arrivati dati nuovi da un altro dispositivo: se non vedi la tua ultima modifica, ripetila.'); }
     else if (r.ok) { rev = j.rev; setSaved('Sincronizzato ✓'); }
@@ -397,7 +398,7 @@ function save() {
 }
 window.addEventListener('beforeunload', () => {
   if (!REMOTE) return writeNow();
-  if (dirty) navigator.sendBeacon('api/state', new Blob([JSON.stringify({rev, state})], {type: 'application/json'}));
+  if (dirty) navigator.sendBeacon('api/state', new Blob([JSON.stringify({rev, state, owner: USER?.id})], {type: 'application/json'}));
 });
 function applyRemote(j) {
   const v = state.view, a = state.active, sc = $('#main').scrollTop;
@@ -835,7 +836,7 @@ function devId() {
   try {
     let d = localStorage.getItem(DEV_KEY);
     if (!/^[a-z0-9]{10,24}$/.test(d || '')) { d = (uid() + uid()).slice(0, 14); localStorage.setItem(DEV_KEY, d); }
-    return (_devId = d);
+    return (_devId = d + (typeof HUB !== 'undefined' && HUB && HUB.on ? 'hub' : ''));   // l'hub ha la sua dashboard, diversa dal tablet usato come app
   } catch (e) { return (_devId = 'questobrowser'); }  // senza memoria nel browser: una dashboard sola per questi casi
 }
 function devKind() {
@@ -900,7 +901,7 @@ function dashDev(id = devId()) {
   const D = DASH().devices;
   if (!D[id] && id === devId()) {
     const k = devKind(), first = USER ? USER.name.split(' ')[0] : '';
-    D[id] = {name: devModel() + (first ? ' di ' + first : ''), kind: k, w: dashTpl(k), seen: today()};
+    D[id] = {name: (k === 'hub' ? 'Hub di casa' : devModel()) + (first && k !== 'hub' ? ' di ' + first : ''), kind: k, w: dashTpl(k), seen: today()};
     save();
   }
   const d = D[id]; if (!d) return null;
@@ -1138,7 +1139,8 @@ function devicesSheet() {
     </div>`).join('');
   const sh = openSheet(`<div class="sh-h"><button class="more" data-x aria-label="Chiudi">${ico('x', 22)}</button><b style="flex:1;font-size:17px">Dispositivi e dashboard</b></div>
     <div class="sh-b"><div data-rows>${rows()}</div>
-    <p class="muted" style="margin:14px 4px 0;font-size:13px;line-height:1.5">Ogni dispositivo ha la sua dashboard. Uno nuovo parte dal modello del suo tipo (telefono, tablet, computer, hub). Da qui puoi sistemare anche quella di un altro dispositivo, per esempio il tablet in cucina dal PC. Tocca un nome per cambiarlo.</p></div>`, true);
+    <p class="muted" style="margin:14px 4px 0;font-size:13px;line-height:1.5">Ogni dispositivo ha la sua dashboard. Uno nuovo parte dal modello del suo tipo (telefono, tablet, computer, hub). Da qui puoi sistemare anche quella di un altro dispositivo, per esempio il tablet in cucina dal PC. Tocca un nome per cambiarlo.</p>
+    <a class="set-row" href="/hub" style="margin-top:12px;text-decoration:none"><span class="muted">${ico('hub', 22)}</span><span class="nm">Usa questo dispositivo come hub di casa<small>Schermo sempre acceso, a voce, per tutta la famiglia: ideale per un tablet in cucina</small></span>${ico('chev', 18)}</a></div>`, true);
   sh.querySelector('[data-x]').onclick = closeSheet;
   sh.addEventListener('click', e => {
     const ed = e.target.closest('[data-edw]'); if (ed) { closeSheet(); state.view = 'home'; ui.dashEdit = ed.dataset.edw; save(); render(); return; }
@@ -5941,6 +5943,319 @@ async function botStatus() {
     botInfo = j; const w = $('#setWarn'); if (w) w.hidden = !isAdmin() || j.email !== false; renderNav();
   } catch (e) {}
 }
+/* ---------- HUB DI CASA (/hub): tablet sempre acceso, a voce, più persone, notte ----------
+   Le impostazioni dell'hub (città, notte, persone collegate) sono del dispositivo: stanno nel browser.
+   Le schede sono la dashboard di chi sta usando l'hub su questo dispositivo (si cambiano con la matita). */
+var HUB = {on: location.pathname === '/hub', view: 'home', idle: Date.now(), wake: 0, lock: null, w: null, cfg: null};
+const HUB_KEY = 'tacuin-hub';
+function hubCfg() {
+  if (HUB.cfg) return HUB.cfg;
+  let c = {}; try { c = JSON.parse(localStorage.getItem(HUB_KEY) || '{}') || {}; } catch (e) {}
+  c.profiles = Array.isArray(c.profiles) ? c.profiles.filter(p => p && p.token && p.id) : [];
+  c.night = c.night || {on: true, from: '22:30', to: '07:00'};
+  return (HUB.cfg = c);
+}
+const hubSave = () => { try { localStorage.setItem(HUB_KEY, JSON.stringify(HUB.cfg)); } catch (e) {} };
+const hubMain = () => hubCfg().profiles.find(p => p.id === hubCfg().main) || hubCfg().profiles[0];
+const plain = h => { const d = document.createElement('div'); d.innerHTML = String(h || '').replace(/<br\s*\/?>/g, '\n'); return d.textContent; };
+
+/* ---- dati per le schede «da lontano»: titolo, valore grande, riga sotto ---- */
+function hubGlance(id) {
+  const t = today();
+  try {
+    if (id === 'cal') { const o = evOcc(t, iso(addDays(new Date(), 1))).filter(x => x.k === t); const tm = x => x.ev.allDay || !x.ev.start ? '' : x.ev.start + ' ';
+      const nowHM = new Date().toTimeString().slice(0, 5), next = o.find(x => (x.ev.start || '99') >= nowHM) || o[0];
+      return {v: next ? tm(next) + next.ev.title : 'Nessun impegno', s: o.length > 1 ? `${o.length} oggi` : next ? 'oggi' : 'giornata libera'}; }
+    if (id === 'todo') { const L = todosFor(t), d = L.filter(x => x.done).length, n = L.find(x => !x.done); return {v: L.length ? `${d} di ${L.length} fatte` : 'Niente da fare', s: n ? n.text : ''}; }
+    if (id === 'habits') { const H = state.habits.list, d = H.filter(x => x.done[t]).length, w = H.find(x => x.link === 'water');
+      return {v: `${d} di ${H.length}`, s: w ? `acqua ${w.val?.[t] || 0}/${w.target || 8}` : H.length ? 'tocca per spuntare' : ''}; }
+    if (id === 'nutrition') { const N = NUT(), E = nutDay(t)?.e || [], k = sumK(E), miss = N.slots.find(s => !E.some(x => x.slot === s.id));
+      return {v: N.show && k.any ? fmt(Math.round(k.kcal)) + ' kcal' : `${E.length} ${E.length === 1 ? 'alimento' : 'alimenti'}`, s: miss ? 'manca: ' + miss.name.toLowerCase() : 'giornata completa'}; }
+    if (id === 'journal') { const e = state.journal.entries[t]; return {v: e?.text ? 'Scritto ✓' : "Com'è andata?", s: e?.text ? e.text.slice(0, 40) : 'tocca per scrivere'}; }
+    if (id === 'expenses') { const it = monthItems(t.slice(0, 7)), out = it.filter(x => x.type === 'out').reduce((a, x) => a + num(x.amount), 0); const v = Object.values(balances()).reduce((a, x) => a + x, 0);
+      return {v: EUR(out), s: Math.abs(v) >= 0.005 ? (v > 0 ? 'ti devono ' + EUR(v) : 'devi ' + EUR(-v)) : 'a ' + MESI[new Date().getMonth()].toLowerCase()}; }
+    if (id === 'shared') { const b = balances(), P = activePeople().filter(p => Math.abs(b[p.id] || 0) >= 0.005), p = P[0];
+      return {v: p ? p.name.split(' ')[0] : 'Tutti pari', s: p ? (b[p.id] > 0 ? 'ti deve ' + EUR(b[p.id]) : 'gli devi ' + EUR(-b[p.id])) : ''}; }
+    if (id === 'investments') { let i = 0, v = 0; state.investments.items.forEach(x => { const c = invCalc(x); i += c.inv; v += c.val; }); return {v: EUR(v), s: i ? PCT((v - i) / i * 100) + ' in tutto' : ''}; }
+    if (id === 'trip') { const x = (state.trips || []).filter(x => tripWhen(x).n >= 0).sort((a, b) => a.start.localeCompare(b.start))[0]; return x ? {v: x.name || x.place.name, s: tripWhen(x).label} : {v: 'Nessun viaggio', s: ''}; }
+    if (id === 'gym') { const g = state.gym; if (!g) return {v: '—', s: ''}; const a = weekAgg(wkStart(Date.now())); return {v: `${a.n} di ${g.goal || 3}`, s: 'allenamenti questa settimana'}; }
+    if (id === 'projects') { const T = state.trackers; return {v: `${T.length} ${T.length === 1 ? 'progetto' : 'progetti'}`, s: T[0]?.name || ''}; }
+    if (id === 'insights') return {v: HUB.ins || 'Calcolo…', s: ''};
+    if (id === 'list') { const L = listCur(); if (!L) { if (LISTS_D == null) listsLoad().then(hubRedraw).catch(() => {}); return {v: 'Lista della spesa', s: ''}; } const n = L.items.filter(i => !i.done);
+      return {v: `${n.length} da prendere`, s: n.slice(0, 3).map(i => i.text).join(', ')}; }
+    if (id === 'timer') { const x = TM[0]; return x ? {v: x.rang ? 'Finito!' : tmFmt(x.end - Date.now()), s: x.label, tid: x.id} : {v: 'Avvia', s: '1, 5, 10 minuti…'}; }
+  } catch (e) {}
+  return {v: '', s: ''};
+}
+const HUB_IC = {cal: 'cal', todo: 'habit', habits: 'habit', nutrition: 'food', journal: 'journal', expenses: 'wallet', shared: 'users', investments: 'trend', trip: 'plane', gym: 'gym', projects: 'table', insights: 'spark', list: 'cart', timer: 'timer'};
+
+/* ---- disegno ---- */
+function hubRoot() {
+  let r = $('#hubRoot');
+  if (!r) { r = document.createElement('div'); r.id = 'hubRoot'; r.setAttribute('role', 'region'); r.setAttribute('aria-label', 'Hub di casa'); document.body.appendChild(r); }
+  return r;
+}
+function hubNight() {
+  const c = hubCfg().night; if (!c.on) return false;
+  const hm = new Date().toTimeString().slice(0, 5);
+  return c.from > c.to ? (hm >= c.from || hm < c.to) : (hm >= c.from && hm < c.to);
+}
+function hubRedraw() { if (HUB.on && USER) hubRender(); }
+function hubRender() {
+  const r = hubRoot(), now = new Date(), me = USER;
+  document.body.classList.add('hub-on');
+  r.hidden = HUB.view === 'app';
+  if (HUB.view === 'app') { hubBack(); return; }
+  $('#hubBack')?.remove();
+  if (hubNight() && Date.now() > HUB.wake) return hubNightDraw(r);
+  r.className = '';
+  if (HUB.view === 'profiles') return hubProfiles(r);
+  if (HUB.view !== 'home') return hubSection(r, HUB.view);
+  const d = dashDev(), W = d ? dashWidgets(d) : [];
+  const w = HUB.w, cfg = hubCfg();
+  r.innerHTML = `<h1 class="sr-only">Hub di casa di ${esc(me.name)}</h1>
+    <div class="hb-top">
+      <div class="hb-clock"><b data-hbclock>${now.toTimeString().slice(0, 5)}</b><span>${esc(now.toLocaleDateString('it-IT', {weekday: 'long', day: 'numeric', month: 'long'}))}</span></div>
+      <button class="hb-wx" data-hbset="place" aria-label="Meteo${cfg.place ? ' di ' + esc(cfg.place.name) : ': scegli la città'}">${w ? `<span class="hb-wi" aria-hidden="true">${w.current.icon || ''}</span><span><b>${tT(w.current.temp)}</b><small>${esc(cfg.place.name)} · ${esc(w.current.desc || '')}${w.days[0] ? ` · ${tT(w.days[0].max)}/${tT(w.days[0].min)}` : ''}</small></span>` : `<span><b>${ico('sun', 22)}</b><small>${cfg.place ? 'Meteo…' : 'Scegli la città per il meteo'}</small></span>`}</button>
+      <span class="hb-ins" data-hbins>${HUB.ins ? `<b>${esc(HUB.insT || '')}</b> · ${esc(HUB.ins)}` : ''}</span>
+      <button class="hb-me" data-hbprof aria-label="Chi sta usando l'hub: ${esc(me.name)}. Tocca per cambiare persona"><span class="av-s">${esc(initials(me.name))}</span>${esc(me.name.split(' ')[0])}${ico('chevd', 16)}</button>
+    </div>
+    <div class="hb-grid" role="region" aria-label="Le tue schede">${W.map(x => { const g = hubGlance(x.id); return `<button class="hb-t" data-hbopen="${x.id}">
+      <span class="hb-tn">${ico(HUB_IC[x.id] || 'list', 16)}${esc(DW[x.id].nm)}</span><span class="hb-tv"${g.tid ? ` data-tleft="${g.tid}"` : ''}>${esc(g.v)}</span><span class="hb-ts">${esc(g.s || '')}</span></button>`; }).join('')
+      || `<p class="hb-empty">Nessuna scheda: tocca l'ingranaggio e poi «Modifica le schede».</p>`}</div>
+    <div class="hb-bar" role="group" aria-label="Parla o chiedi">
+      <button class="hb-mic" data-hbtalk>${ico('mic', 22)}${SR ? 'Tocca e parla' : 'Scrivi'}</button>
+      <div class="hb-chips">${['12,50 pizza', 'cosa ho oggi?', '1 caffè a colazione', 'aggiungi latte alla spesa', 'timer pasta 8 minuti', 'quanto ho speso questo mese?'].map(x => `<button class="hb-chip" data-hbsay="${esc(x)}">«${esc(x)}»</button>`).join('')}</div>
+      ${FEATURES.vision ? `<button class="hb-ic" data-hbgo="receipt" aria-label="Scansiona uno scontrino">${ico('camera', 22)}</button>` : ''}
+      <button class="hb-ic" data-hbset="menu" aria-label="Impostazioni dell'hub">${ico('cog', 22)}</button>
+    </div>`;
+  hubWire(r);
+}
+function hubNightDraw(r) {
+  const now = new Date(), tm = iso(addDays(now, 1)), o = evOcc(tm, tm)[0];
+  r.className = 'night';
+  r.innerHTML = `<button class="hb-night" data-hbwake aria-label="Hub in modalità notte. Tocca per accenderlo">
+    <b data-hbclock>${now.toTimeString().slice(0, 5)}</b>
+    <span>${o ? `Domani ${o.ev.allDay || !o.ev.start ? '' : esc(o.ev.start) + ' · '}${esc(o.ev.title)}` : 'Domani nessun impegno'}</span>
+    ${HUB.w?.days?.[1] ? `<small>Domani ${HUB.w.days[1].icon} ${tT(HUB.w.days[1].max)}/${tT(HUB.w.days[1].min)}</small>` : ''}</button>`;
+  r.querySelector('[data-hbwake]').onclick = () => { HUB.wake = Date.now() + 60000; hubRender(); };
+}
+function hubBack() {
+  if ($('#hubBack')) return;
+  const b = document.createElement('button'); b.id = 'hubBack'; b.className = 'primary'; b.innerHTML = ico('home', 18) + "Torna all'hub";
+  b.onclick = () => { HUB.view = 'home'; ui.dashEdit = null; hubRender(); };
+  document.body.appendChild(b);
+}
+/* sezioni a tutto schermo, con pulsanti grandi: abitudini, da fare, oggi, lista della spesa, timer; le altre aprono la pagina dell'app */
+function hubSection(r, id) {
+  const t = today(), head = (title, sub) => `<div class="hb-sh"><button class="hb-ic" data-hbhome aria-label="Torna alla schermata principale">${ico('chev', 24)}</button><h1>${esc(title)}</h1><span class="hb-sub">${esc(sub || '')}</span><b class="hb-mini" data-hbclock>${new Date().toTimeString().slice(0, 5)}</b></div>`;
+  let body = '';
+  if (id === 'habits') {
+    const H = state.habits.list;
+    body = head('Abitudini', `${H.filter(x => x.done[t]).length} di ${H.length} oggi`) + `<div class="hb-big">${H.map(h => { const cnt = h.kind === 'count', done = !!h.done[t];
+      return `<button class="hb-row${done ? ' on' : ''}" ${cnt ? `data-hbcnt="${h.id}"` : `data-hbhab="${h.id}"`} aria-pressed="${done}"><span class="hb-ck">${cnt && !done ? ico('plus', 26, 2.4) : done ? ico('check', 26, 2.6) : ''}</span>
+        <span class="hb-rt"><b>${esc(h.name)}</b><small>${cnt ? `${h.val?.[t] || 0} di ${h.target || 1}${h.unit ? ' ' + esc(h.unit) : ''}` : streak(h) ? `serie: ${streak(h)} giorni` : ''}</small></span></button>`; }).join('') || '<p class="hb-empty">Nessuna abitudine.</p>'}</div>`;
+  } else if (id === 'todo') {
+    const L = todosFor(t);
+    body = head('Da fare', `${L.filter(x => x.done).length} di ${L.length}`) + `<div class="hb-big">${L.map(x => `<button class="hb-row${x.done ? ' on' : ''}" data-hbtodo="${x.id}" aria-pressed="${x.done}"><span class="hb-ck">${x.done ? ico('check', 26, 2.6) : ''}</span><span class="hb-rt"><b>${esc(x.text)}</b>${!x.done && x.date < t ? '<small>rimandata</small>' : ''}</span></button>`).join('') || '<p class="hb-empty">Niente da fare oggi.</p>'}</div>`;
+  } else if (id === 'cal') {
+    const occ = evOcc(t, iso(addDays(new Date(), 6))), byDay = {};
+    occ.forEach(o => (byDay[o.k] = byDay[o.k] || []).push(o));
+    body = head('Oggi e prossimi giorni', '') + `<div class="hb-agenda">${Object.keys(byDay).sort().map(k => `<div class="hb-g">${k === t ? 'Oggi' : esc(dayTitle(k))}</div>${byDay[k].map(o => `<div class="hb-ev"><b>${o.ev.allDay || !o.ev.start ? 'tutto il giorno' : esc(o.ev.start)}</b><span>${esc(o.ev.title)}</span></div>`).join('')}`).join('') || '<p class="hb-empty">Nessun impegno nei prossimi 7 giorni.</p>'}</div>`;
+  } else if (id === 'list') {
+    const L = listCur();
+    body = head(L ? L.name : 'Lista della spesa', L ? `${L.items.filter(i => !i.done).length} da prendere` : '') + (L ? `<div class="hb-big">${L.items.filter(i => !i.done).map(i => `<button class="hb-row" data-hbli="${i.id}" aria-pressed="false"><span class="hb-ck"></span><span class="hb-rt"><b>${esc(i.text)}</b><small>${esc(i.aisle || '')}</small></span></button>`).join('') || '<p class="hb-empty">Niente da comprare. Di\' «aggiungi latte alla spesa».</p>'}</div>` : '<p class="hb-empty">Carico…</p>');
+    if (!L) listsLoad().then(hubRedraw).catch(() => {});
+  } else if (id === 'timer') {
+    body = head('Timer', 'su questo dispositivo') + `<div class="hb-timers">${TM.map(x => `<div class="hb-tm${x.rang ? ' rang' : ''}"><small>${esc(x.label)}</small><b data-tleft="${x.id}">${x.rang ? 'Finito!' : tmFmt(x.end - Date.now())}</b>
+        <span>${x.rang ? '' : `<button class="hb-chip" data-tplus="${x.id}">+1 min</button>`}<button class="hb-chip strong" data-tstop="${x.id}">${x.rang ? 'Ferma' : 'Annulla'}</button></span></div>`).join('')}
+      <div class="hb-tq">${[1, 3, 5, 8, 10, 15, 20, 30].map(n => `<button class="hb-chip big" data-tq="${n}">${n} min</button>`).join('')}</div></div>`;
+  } else { HUB.view = 'app'; state.view = DW[id]?.sec || (id === 'projects' ? 'home' : id); if (id === 'shared') ui.expTab = 'shared'; render(); return hubRender(); }
+  r.innerHTML = body;
+  hubWire(r);
+}
+async function hubProfiles(r) {
+  const cfg = hubCfg();
+  let info = [];
+  try { info = (await api('api/hub/profiles', {tokens: cfg.profiles.map(p => p.token)})).profiles; } catch (e) {}
+  cfg.profiles.forEach((p, i) => { const x = info[i]; if (x) { p.ok = x.ok; p.pin = x.pin; p.locked = x.locked; if (x.name) p.name = x.name; } });
+  hubSave();
+  r.innerHTML = `<div class="hb-sh"><button class="hb-ic" data-hbhome aria-label="Torna alla schermata principale">${ico('chev', 24)}</button><h1>Chi sta usando l'hub?</h1><b class="hb-mini" data-hbclock>${new Date().toTimeString().slice(0, 5)}</b></div>
+    <div class="hb-people">${cfg.profiles.map(p => `<button class="hb-person${p.id === USER.id ? ' me' : ''}" data-hbpick="${p.id}" ${p.ok === false ? 'disabled' : ''}>
+        <span class="av-l">${esc(initials(p.name))}</span><b>${esc(p.name.split(' ')[0])}</b><small>${p.id === cfg.main ? 'principale' : ''}${p.pin ? (p.id === cfg.main ? ' · ' : '') + 'PIN' : ''}${p.locked ? ' · bloccato' : ''}${p.ok === false ? 'non più collegato' : ''}</small></button>`).join('')}
+      <button class="hb-person add" data-hbset="add"><span class="av-l">${ico('plus', 30, 2.2)}</span><b>Aggiungi</b><small>entra una volta sola</small></button></div>
+    <p class="hb-note">Dopo 2 minuti senza tocchi l'hub torna a ${esc((hubMain()?.name || '').split(' ')[0] || 'chi lo usa di solito')}.</p>`;
+  hubWire(r);
+}
+function hubPin(p, then) {
+  let v = '';
+  const sh = openSheet(`<div class="hb-pin"><span class="av-l">${esc(initials(p.name))}</span><b>Ciao ${esc(p.name.split(' ')[0])}</b>
+      <div class="hb-dots" role="status" aria-live="polite" aria-label="Cifre inserite: 0 di 4" data-dots>${'<i></i>'.repeat(4)}</div><p class="hb-err" data-err role="alert"></p>
+      <div class="hb-pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9, '', 0, '⌫'].map(k => k === '' ? '<span></span>' : `<button data-k="${k}" aria-label="${k === '⌫' ? 'Cancella' : k}">${k}</button>`).join('')}</div>
+      <button class="linkbtn" data-x>Annulla</button></div>`, true);
+  sh.closest('.sheet-bg').classList.add('hub-sheet');
+  const dots = sh.querySelector('[data-dots]'), err = sh.querySelector('[data-err]');
+  const draw = () => { dots.innerHTML = [0, 1, 2, 3].map(i => `<i class="${i < v.length ? 'on' : ''}"></i>`).join(''); dots.setAttribute('aria-label', `Cifre inserite: ${v.length} di 4`); };
+  sh.querySelector('[data-x]').onclick = closeSheet;
+  sh.addEventListener('click', async e => {
+    const b = e.target.closest('[data-k]'); if (!b) return;
+    if (b.dataset.k === '⌫') v = v.slice(0, -1); else if (v.length < 4) v += b.dataset.k;
+    draw(); err.textContent = '';
+    if (v.length === 4) { try { await then(v); closeSheet(); } catch (x) { err.textContent = x.message; v = ''; draw(); } }
+  });
+}
+async function hubSwitch(p, pin) {
+  for (let i = 0; i < 20 && (dirty || inflight); i++) { if (dirty && !inflight) await pushRemote(); else await new Promise(r => setTimeout(r, 150)); }   // prima salva quello che hai fatto
+  const j = await api('api/hub/switch', {token: p.token, pin});
+  clearTimeout(saveTimer); dirty = false;
+  try { sessionStorage.setItem('tacuin-hub-switched', '1'); } catch (e) {}
+  location.reload();
+  return j;
+}
+function hubPick(id) {
+  const p = hubCfg().profiles.find(x => x.id === id); if (!p) return;
+  if (id === USER.id) { HUB.view = 'home'; hubRender(); return; }
+  if (p.pin) hubPin(p, pin => hubSwitch(p, pin)); else hubSwitch(p).catch(e => toast(e.message));
+}
+/* voce: ascolta, manda all'assistente, mostra e legge la risposta */
+function hubTalk(text) {
+  const sh = openSheet(`<div class="hb-talk"><div class="hb-wave${text ? '' : ' live'}" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <p class="hb-said" data-said aria-live="polite">${text ? '«' + esc(text) + '»' : SR ? 'Ti ascolto…' : ''}</p>${!SR && !text ? `<form data-hbtf><input class="field" placeholder="Scrivi o chiedi…" aria-label="Scrivi o chiedi" autofocus></form>` : ''}
+      <div class="hb-ans" data-ans aria-live="polite"></div><button class="linkbtn" data-x>Chiudi</button></div>`, true);
+  sh.closest('.sheet-bg').classList.add('hub-sheet');
+  const said = sh.querySelector('[data-said]'), ans = sh.querySelector('[data-ans]'), wave = sh.querySelector('.hb-wave');
+  let rec = null;
+  sh.querySelector('[data-x]').onclick = () => { try { rec && rec.abort(); speechSynthesis.cancel(); } catch (e) {} closeSheet(); };
+  const ask = async q => {
+    wave.classList.remove('live'); said.textContent = '«' + q + '»'; ans.innerHTML = '<span class="muted">…</span>';
+    try {
+      const j = await api('api/chat', {text: q}), m = j.messages[0] || {};
+      if (m.timer) timerStart(m.timer.label, m.timer.sec);
+      const txt = plain(m.html).trim();
+      ans.innerHTML = cleanHTML(m.html || '');
+      try { const u = new SpeechSynthesisUtterance(txt.replace(/[\u{1F300}-\u{1FAFF}☀-➿]/gu, '').slice(0, 400)); u.lang = 'it-IT'; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (e) {}
+      syncSilently(); if (LISTS_D != null) listsLoad().then(hubRedraw).catch(() => {});
+      setTimeout(hubRedraw, 800);
+    } catch (e) { ans.textContent = e.message; }
+  };
+  if (text) return ask(text);
+  const f = sh.querySelector('[data-hbtf]'); if (f) { f.onsubmit = e => { e.preventDefault(); const v = f.querySelector('input').value.trim(); if (v) { f.remove(); ask(v); } }; return; }
+  rec = listenOnce(t => { said.textContent = t; }, t => { if (t) ask(t); else { wave.classList.remove('live'); said.textContent = 'Non ho sentito niente. Tocca «Tocca e parla» e riprova.'; } });
+}
+/* impostazioni dell'hub: città, notte, persone, schede, uscita */
+function hubSettings(what) {
+  const cfg = hubCfg();
+  if (what === 'place') {
+    const sh = openSheet(`<div class="sh-h"><button class="more" data-x aria-label="Chiudi">${ico('x', 22)}</button><b style="flex:1;font-size:17px">Città per il meteo</b></div>
+      <div class="sh-b"><label class="xs-f">Città<input id="hbQ" placeholder="es. Milano" autocomplete="off" value="${esc(cfg.place?.name || '')}"></label><div id="hbR" role="listbox" aria-label="Città trovate"></div></div>`, true);
+    sh.closest('.sheet-bg').classList.add('hub-sheet');
+    sh.querySelector('[data-x]').onclick = closeSheet;
+    const q = sh.querySelector('#hbQ'), res = sh.querySelector('#hbR'); let tm; q.focus();
+    q.oninput = () => { clearTimeout(tm); tm = setTimeout(async () => { if (q.value.trim().length < 2) return; try { const j = await api('api/geo?q=' + encodeURIComponent(q.value.trim()));
+      res.innerHTML = j.results.slice(0, 6).map((p, i) => `<button class="set-row" role="option" data-pl="${i}"><span class="nm">${esc(p.name)}<small>${esc([p.admin, p.country].filter(Boolean).join(', '))}</small></span></button>`).join('');
+      res.onclick = e => { const b = e.target.closest('[data-pl]'); if (!b) return; const p = j.results[+b.dataset.pl]; cfg.place = {name: p.name, lat: p.lat, lon: p.lon}; hubSave(); HUB.w = null; closeSheet(); hubWeather(); hubRender(); };
+    } catch (e) {} }, 300); };
+    return;
+  }
+  if (what === 'add') {
+    const sh = openSheet(`<div class="sh-h"><button class="more" data-x aria-label="Chiudi">${ico('x', 22)}</button><b style="flex:1;font-size:17px">Aggiungi una persona all'hub</b></div>
+      <form class="sh-b" data-addf><p class="muted" style="margin:0 4px 12px;font-size:14px;line-height:1.5">Entra una volta sola con il tuo account Tacuìn: poi basta toccare il tuo profilo. Vedrai solo i tuoi dati.</p>
+        <label class="xs-f">Email<input name="email" type="email" autocomplete="off" required></label>
+        <label class="xs-f">Password<input name="password" type="password" autocomplete="off" required></label>
+        <label class="xs-f" data-totp hidden>Codice dell'app di autenticazione<input name="totp" inputmode="numeric" autocomplete="one-time-code"></label>
+        <p class="hb-err" data-err role="alert"></p><button class="primary" style="width:100%;margin-top:6px">Aggiungi</button></form>`, true);
+    sh.closest('.sheet-bg').classList.add('hub-sheet');
+    sh.querySelector('[data-x]').onclick = closeSheet;
+    const f = sh.querySelector('[data-addf]');
+    f.onsubmit = async e => { e.preventDefault(); const fd = new FormData(f);
+      try { const j = await api('api/hub/add', {email: fd.get('email'), password: fd.get('password'), totp: fd.get('totp') || undefined, device: devId()});
+        if (j.need_totp) { f.querySelector('[data-totp]').hidden = false; f.querySelector('[data-err]').textContent = j.message; return; }
+        cfg.profiles = cfg.profiles.filter(p => p.id !== j.user.id).concat({token: j.token, id: j.user.id, name: j.user.name}); hubSave();
+        closeSheet(); toast(`${j.user.name} aggiunto all'hub.`); HUB.view = 'profiles'; hubRender();
+      } catch (x) { f.querySelector('[data-err]').textContent = x.message; } };
+    return;
+  }
+  // menu principale dell'impostazioni
+  const mine = cfg.profiles.find(p => p.id === USER.id);
+  const sh = openSheet(`<div class="sh-h"><button class="more" data-x aria-label="Chiudi">${ico('x', 22)}</button><b style="flex:1;font-size:17px">Hub di casa</b></div>
+    <div class="sh-b">
+      <button class="set-row" data-s="edit"><span class="muted">${ico('edit', 20)}</span><span class="nm">Modifica le schede<small>Le tue, su questo dispositivo</small></span>${ico('chev', 18)}</button>
+      <button class="set-row" data-s="place"><span class="muted">${ico('sun', 20)}</span><span class="nm">Città per il meteo<small>${esc(cfg.place?.name || 'nessuna')}</small></span>${ico('chev', 18)}</button>
+      <div class="set-row" style="cursor:default"><span class="muted">${ico('moon', 20)}</span><span class="nm">Notte<small>Solo l'ora, luce al minimo</small></span>
+        <label class="hb-nt"><input type="checkbox" data-non ${cfg.night.on ? 'checked' : ''} aria-label="Notte attiva"> dalle <input type="time" data-nfrom value="${esc(cfg.night.from)}" aria-label="Inizio della notte"> alle <input type="time" data-nto value="${esc(cfg.night.to)}" aria-label="Fine della notte"></label></div>
+      <button class="set-row" data-s="people"><span class="muted">${ico('users', 20)}</span><span class="nm">Persone<small>${cfg.profiles.length} su questo hub · principale: ${esc(hubMain()?.name || '—')}</small></span>${ico('chev', 18)}</button>
+      ${mine ? `<button class="set-row" data-s="pin"><span class="muted">${ico('lock', 20)}</span><span class="nm">${mine.pin ? 'Cambia o togli il tuo PIN' : 'Proteggi i tuoi dati con un PIN'}<small>4 cifre, solo su questo hub</small></span>${ico('chev', 18)}</button>
+        ${cfg.main !== USER.id ? `<button class="set-row" data-s="main"><span class="muted">${ico('star', 20)}</span><span class="nm">Rendimi la persona principale<small>L'hub torna a te dopo 2 minuti senza tocchi</small></span></button>` : ''}
+        <button class="set-row" data-s="unlink"><span class="muted">${ico('out', 20)}</span><span class="nm">Toglimi da questo hub</span></button>` : ''}
+      <button class="set-row" data-s="exit"><span class="muted">${ico('laptop', 20)}</span><span class="nm">Esci dall'hub<small>Torna all'app normale su questo dispositivo</small></span></button>
+    </div>`, true);
+  sh.closest('.sheet-bg').classList.add('hub-sheet');
+  sh.querySelector('[data-x]').onclick = closeSheet;
+  const nt = () => { cfg.night = {on: sh.querySelector('[data-non]').checked, from: sh.querySelector('[data-nfrom]').value || '22:30', to: sh.querySelector('[data-nto]').value || '07:00'}; hubSave(); };
+  sh.querySelectorAll('[data-non],[data-nfrom],[data-nto]').forEach(i => i.onchange = nt);
+  sh.addEventListener('click', async e => {
+    const b = e.target.closest('[data-s]'); if (!b) return; const k = b.dataset.s;
+    if (k === 'edit') { closeSheet(); HUB.view = 'app'; state.view = 'home'; ui.dashEdit = devId(); render(); hubRender(); }
+    else if (k === 'place') { closeSheet(); hubSettings('place'); }
+    else if (k === 'people') { closeSheet(); HUB.view = 'profiles'; hubRender(); }
+    else if (k === 'pin') { closeSheet(); hubPin({name: USER.name}, async pin => { await api('api/hub/pin', {token: mine.token, pin}); mine.pin = true; hubSave(); toast('PIN attivato: serve per aprire il tuo profilo su questo hub.'); });
+      if (mine.pin) setTimeout(() => { const s2 = $('.hb-pin'); if (s2) s2.insertAdjacentHTML('beforeend', '<button class="linkbtn" data-nopin>Togli il PIN</button>'); s2?.querySelector('[data-nopin]')?.addEventListener('click', async () => { await api('api/hub/pin', {token: mine.token, pin: ''}); mine.pin = false; hubSave(); closeSheet(); toast('PIN tolto.'); }); }, 0); }
+    else if (k === 'main') { cfg.main = USER.id; hubSave(); closeSheet(); toast('Ora sei la persona principale di questo hub.'); hubRender(); }
+    else if (k === 'unlink') { try { await api('api/hub/unlink', {token: mine.token}); } catch (x) {} cfg.profiles = cfg.profiles.filter(p => p.id !== USER.id); if (cfg.main === USER.id) cfg.main = cfg.profiles[0]?.id; hubSave(); closeSheet(); toast('Ti ho tolto da questo hub.'); }
+    else if (k === 'exit') { location.href = '/'; }
+  });
+}
+function hubWire(r) {
+  r.onclick = e => {
+    HUB.idle = Date.now();
+    const o = e.target.closest('[data-hbopen]'); if (o) { HUB.view = o.dataset.hbopen === 'insights' ? 'home' : o.dataset.hbopen; if (o.dataset.hbopen === 'insights') { HUB.view = 'app'; state.view = 'home'; render(); } hubRender(); return; }
+    if (e.target.closest('[data-hbhome]')) { HUB.view = 'home'; hubRender(); return; }
+    if (e.target.closest('[data-hbprof]')) { HUB.view = 'profiles'; hubRender(); return; }
+    const pk = e.target.closest('[data-hbpick]'); if (pk) { hubPick(pk.dataset.hbpick); return; }
+    if (e.target.closest('[data-hbtalk]')) { hubTalk(); return; }
+    const s = e.target.closest('[data-hbsay]'); if (s) { hubTalk(s.dataset.hbsay); return; }
+    const st = e.target.closest('[data-hbset]'); if (st) { hubSettings(st.dataset.hbset); return; }
+    const g = e.target.closest('[data-hbgo]'); if (g) { HUB.view = 'app'; state.view = g.dataset.hbgo; render(); hubRender(); return; }
+    const hb = e.target.closest('[data-hbhab]'); if (hb) { const h = state.habits.list.find(x => x.id === hb.dataset.hbhab); if (h) { if (h.done[today()]) delete h.done[today()]; else h.done[today()] = true; save(); hubRender(); } return; }
+    const hc = e.target.closest('[data-hbcnt]'); if (hc) { const h = state.habits.list.find(x => x.id === hc.dataset.hbcnt); if (h) { countAdd(h, today(), h.done[today()] ? -(h.val?.[today()] || 0) : 1); save(); hubRender(); } return; }
+    const td = e.target.closest('[data-hbtodo]'); if (td) { const x = state.todos.find(y => y.id === td.dataset.hbtodo); if (x) { x.done = !x.done; if (x.done && x.date < today()) x.date = today(); save(); hubRender(); } return; }
+    const li = e.target.closest('[data-hbli]'); if (li) { const L = listCur(); if (L) { li.classList.add('on'); listsOp({op: 'toggle', list: L.id, item: li.dataset.hbli}, true); } return; }
+  };
+}
+async function hubWeather() {
+  const p = hubCfg().place; if (!p) return;
+  try { HUB.w = await api(`api/weather?lat=${p.lat}&lon=${p.lon}`); HUB.wAt = Date.now(); hubRedraw(); } catch (e) {}
+}
+async function hubInsight() { try { const j = await api('api/insights'); const i = j.items[0]; HUB.ins = i ? plain(i.text || i.title).trim() : ''; HUB.insT = i ? i.title : ''; if (!sheetEl) hubRedraw(); } catch (e) {} }
+async function hubStart() {
+  if (!HUB.on || !USER) return;
+  const cfg = hubCfg();
+  if (!cfg.profiles.some(p => p.id === USER.id)) {   // primo avvio, o persona nuova entrata dalla pagina di accesso
+    try { const j = await api('api/hub/link', {device: devId()}); cfg.profiles.push({token: j.token, id: j.user.id, name: j.user.name}); } catch (e) {}
+  }
+  if (!cfg.main) cfg.main = USER.id;
+  hubSave();
+  dashDev();       // la dashboard di questo dispositivo diventa di tipo «hub»
+  hubRender(); hubWeather(); hubInsight();
+  // schermo sempre acceso (finché la pagina è aperta e in primo piano)
+  const lock = async () => { try { if ('wakeLock' in navigator && !document.hidden) HUB.lock = await navigator.wakeLock.request('screen'); } catch (e) {} };
+  lock(); document.addEventListener('visibilitychange', () => { if (!document.hidden) { lock(); syncSilently().then(hubRedraw); } });
+  ['pointerdown', 'keydown'].forEach(ev => document.addEventListener(ev, () => { HUB.idle = Date.now(); }, true));
+  setInterval(() => {   // ogni secondo: orologio; ogni minuto: notte e ritorno alla persona principale
+    document.querySelectorAll('[data-hbclock]').forEach(x => x.textContent = new Date().toTimeString().slice(0, 5));
+  }, 1000);
+  let night = hubNight();
+  setInterval(async () => {
+    if (hubNight() !== night) { night = hubNight(); if (!sheetEl) hubRender(); }
+    const main = hubMain();
+    if (main && main.id !== USER.id && Date.now() - HUB.idle > 120000 && !sheetEl) {
+      if (main.pin) { HUB.view = 'profiles'; hubRender(); HUB.idle = Date.now(); } else hubSwitch(main).catch(() => {});
+    } else if (HUB.view !== 'home' && HUB.view !== 'profiles' && Date.now() - HUB.idle > 180000 && !sheetEl) { HUB.view = 'home'; ui.dashEdit = null; hubRender(); }
+    if (!HUB.wAt || Date.now() - HUB.wAt > 30 * 60000) hubWeather();
+  }, 30000);
+  setInterval(() => { if (!document.hidden && !dirty) syncSilently().then(() => { if (HUB.view === 'home' && !sheetEl) hubRender(); }); }, 60000);
+}
+
 async function init() {
   if (REMOTE) {
     try {
@@ -5949,7 +6264,7 @@ async function init() {
       USER = info.user; FEATURES = info.features || {}; LEGAL_VERSION = info.legal || ''; if (info.source) SOURCE_URL = info.source;
       setTimeout(() => PWA.resync(), 1500);
       setTimeout(consentGate, 700);
-      setTimeout(() => { if (!sheetEl && !/^#\/invito\//.test(location.hash)) { if (USER?.role === 'root' && !USER.settings?.flags?.setup) setupSheet(); else if (tourWanted()) tourSheet(); else handleGate(); } }, 1600);
+      setTimeout(() => { if (!HUB.on && !sheetEl && !/^#\/invito\//.test(location.hash)) { if (USER?.role === 'root' && !USER.settings?.flags?.setup) setupSheet(); else if (tourWanted()) tourSheet(); else handleGate(); } }, 1600);
       if (USER.settings?.look && JSON.stringify(USER.settings.look) !== JSON.stringify(LOOK.get())) LOOK.set(USER.settings.look, false);
       if (/^#\/reimposta\//.test(location.hash)) history.replaceState(null, '', '#/home');
       const r = await fetch('api/state', {cache: 'no-store'});
@@ -5966,7 +6281,9 @@ async function init() {
   }
   if (!REMOTE) restoreLocation();
   const invite = REMOTE && /^#\/invito\//.test(location.hash) ? location.hash : '';
+  if (HUB.on && REMOTE && USER) state.view = 'home';
   render();
+  if (HUB.on && REMOTE && USER) hubStart();
   if (invite) checkInviteHash(invite);
   if (REMOTE) {
     if (dirty) writeNow(); else setSaved('Sincronizzato ✓');

@@ -518,6 +518,16 @@ class IAM:
         self.audit(u["id"], "login", u["id"], None, ip)
         return token, self.user(u["id"]), life
 
+    def new_session(self, user_id, agent, ip=None, life=None):
+        """Sessione per una persona già verificata (es. dal suo collegamento all'hub di casa)."""
+        token = secrets.token_urlsafe(32)
+        life = life or SESSION_DAYS_REMEMBER * 86400
+        self.db.run("INSERT INTO sessions(token_hash,user_id,created,expires,last_seen,agent) VALUES(?,?,?,?,?,?)",
+                    (sha256(token), user_id, ts(), time.time() + life, time.time(), (agent or "")[:200]))
+        self.db.run("UPDATE users SET last_login=? WHERE id=?", (ts(), user_id))
+        self.audit(user_id, "login.hub", user_id, None, ip)
+        return token, life
+
     def session_user(self, token):
         if not token:
             return None

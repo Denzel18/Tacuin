@@ -336,6 +336,7 @@ def migrate(st):
 # ---------------------------------------------------------------- archivio dati e utenti
 import iam as iam_mod  # noqa: E402
 import lists  # noqa: E402
+import hub  # noqa: E402
 import webpush  # noqa: E402
 import legal  # noqa: E402
 from iam import DB, IAM, Store, CURRENT_USER, ROLE_LABEL, TotpNeeded, check_password  # noqa: E402
@@ -358,6 +359,7 @@ db = DB(DATA_DIR / "tracker.db")
 iam = IAM(db)
 store = Store(db, migrate)
 LISTS = lists.Lists(db)
+HUB = hub.Hub(db)
 LEGACY_JSON = DATA_DIR / "data.json"
 
 
@@ -730,6 +732,7 @@ RL_REGISTER = RateLimit(5, 3600)        # richieste di accesso per IP all'ora
 SOURCES = {"instagram": "Instagram", "amici": "Amici o passaparola", "ricerca": "Ricerca su internet", "altro": "Altro"}  # «Come ci hai conosciuto?»
 RL_SERVERCONF = RateLimit(20, 600)      # modifiche e prove delle impostazioni del server
 RL_RECEIPT = RateLimit(30, 3600)        # foto di scontrini da leggere per utente all'ora
+RL_HUB = RateLimit(60, 600)             # cambi di persona e PIN sull'hub di casa, per rete ogni 10 minuti
 RL_SEARCH = RateLimit(40, 600)          # ricerche di utenti per nome utente, per account e per rete, ogni 10 minuti
 RL_HANDLE = RateLimit(30, 600)          # verifiche «nome utente libero?» dalla pagina di accesso, per rete ogni 10 minuti
 RL_SHARE = RateLimit(20, 3600)          # avvisi di spesa condivisa inviati da un account all'ora
@@ -994,6 +997,68 @@ class Handler(BaseHTTPRequestHandler):
         self._send(200, page, "text/html; charset=utf-8")
 
     GET_index_html = GET_index
+    GET_hub = GET_index      # l'hub di casa: stessa pagina, che si apre a tutto schermo
+
+    # --- hub di casa: persone collegate a questo dispositivo, PIN e cambio di persona
+    def _hub_rl(self):
+        if not RL_HUB.hit(self.ip()):
+            raise HTTPError(429, "Troppi tentativi: riprova tra qualche minuto.")
+
+    def POST_api_hub_link(self, url):
+        u = self.current()
+        t = HUB.link(u["id"], str(self.body().get("device") or ""))
+        self._json(200, {"token": t, "user": {"id": u["id"], "name": u["name"]}})
+
+    def POST_api_hub_add(self, url):
+        """Aggiunge un'altra persona all'hub: entra una volta con email e password (e codice, se l'ha attivato)."""
+        self.current()
+        self._hub_rl()
+        b = self.body()
+        try:
+            tok, u2, _ = iam.login(b.get("email", ""), b.get("password", ""), self.ip(), "hub", True, b.get("totp"))
+        except PermissionError as e:
+            raise HTTPError(429, str(e))
+        except TotpNeeded as e:
+            return self._json(200, {"need_totp": True, "message": str(e)})
+        iam.logout(tok)  # niente sessione adesso: si entra toccando il suo profilo
+        t = HUB.link(u2["id"], str(b.get("device") or ""))
+        self._json(200, {"token": t, "user": {"id": u2["id"], "name": u2["name"]}})
+
+    def POST_api_hub_profiles(self, url):
+        self._hub_rl()
+        toks = [str(x) for x in (self.body().get("tokens") or []) if isinstance(x, str)][:16]
+        out = []
+        for t, i in zip(toks, HUB.info(toks)):
+            x = iam.user(i["user"]) if i["user"] else None
+            out.append({"ok": bool(x and x.get("status") == "active"), "id": x["id"] if x else None, "name": x["name"] if x else "",
+                        "pin": i["pin"], "locked": i["locked"]})
+        self._json(200, {"profiles": out})
+
+    def POST_api_hub_switch(self, url):
+        self._hub_rl()
+        b = self.body()
+        try:
+            uid_ = HUB.open(str(b.get("token") or ""), b.get("pin"))
+        except PermissionError as e:
+            raise HTTPError(429, str(e))
+        x = iam.user(uid_)
+        if not x or x.get("status") != "active":
+            raise HTTPError(403, "Questo account non è attivo.")
+        iam.logout(self.cookie_token())        # la persona di prima esce da questo dispositivo
+        tok, life = iam.new_session(uid_, "hub · " + str(self.headers.get("User-Agent") or "")[:150], self.ip())
+        self.set_cookie(tok, life)
+        self._json(200, {"user": user_payload(iam.user(uid_))})
+
+    def POST_api_hub_pin(self, url):
+        u = self.current()
+        b = self.body()
+        HUB.set_pin(str(b.get("token") or ""), u["id"], str(b.get("pin") or "") or None)
+        self._json(200, {"ok": True})
+
+    def POST_api_hub_unlink(self, url):
+        self.current()
+        HUB.unlink(str(self.body().get("token") or ""))
+        self._json(200, {"ok": True})
 
     # --- Impostazioni → Server: email e dominio (solo root, con la password)
     def _root_with_password(self):
@@ -1365,6 +1430,7 @@ class Handler(BaseHTTPRequestHandler):
             raise HTTPError(400, "Il link non è valido o è scaduto. Chiedine uno nuovo.")
         iam.change_password(user_id, None, b.get("password", ""), check_old=False)
         iam.logout_all(user_id, ip=self.ip())
+        HUB.forget(user_id)
         warn_user(user_id, "La password del tuo account è stata cambiata",
                   "La password del tuo account è appena stata cambiata con un link di reimpostazione. "
                   "Se non sei stato tu, avvisa subito l'amministratore.")
@@ -1450,10 +1516,13 @@ class Handler(BaseHTTPRequestHandler):
         self._json(200, {"rev": rev, "changed": True, "state": state})
 
     def POST_api_state(self, url):
-        self.current()
+        u = self.current()
         b = self.body()
         if not isinstance(b.get("state"), dict):
             raise HTTPError(400, "richiesta non valida")
+        if b.get("owner") and b["owner"] != u["id"]:
+            # dati partiti per un'altra persona (es. sull'hub di casa si è appena cambiato utente): mai sovrascrivere i suoi
+            raise HTTPError(403, "Questi dati sono di un'altra persona: ricarica la pagina.")
         ok, rev, state = store.replace(b["state"], int(b.get("rev") or 0))
         if ok:
             return self._json(200, {"rev": rev})
@@ -1722,6 +1791,7 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError as e:
             raise HTTPError(400, str(e))
         iam.logout_others(u["id"], self.cookie_token())
+        HUB.forget(u["id"])
         warn_user(u["id"], "La password del tuo account è stata cambiata",
                   "La password del tuo account è appena stata cambiata dal Profilo. Gli altri dispositivi sono stati scollegati. "
                   "Se non sei stato tu, avvisa subito l'amministratore.")
