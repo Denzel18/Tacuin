@@ -250,6 +250,12 @@ const IC = {
   baby: '<circle cx="12" cy="12" r="9"/><path d="M9 10.5h.01M15 10.5h.01M9.5 15a3.5 3.5 0 0 0 5 0M12 3c-1 1.5-1 3 .5 3.5"/>',
   key: '<circle cx="8" cy="15" r="4.5"/><path d="m11.5 11.5 8.5-8.5M17 6l2.5 2.5M14.5 8.5 16.5 10.5"/>',
   lock: '<rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>',
+  wxsun: '<path d="M8 2.5v1.5M2.5 8H4M4.1 4.1l1 1M11.9 4.1l-1 1"/><path d="M10.9 8.4A3 3 0 0 0 5 8.6"/><path d="M8.5 20h9a3.5 3.5 0 0 0 .4-7 5 5 0 0 0-9.6 1.2A2.9 2.9 0 0 0 8.5 20z"/>',
+  wxrain: '<path d="M7 15.5a3.6 3.6 0 0 1 .3-7.2 5.3 5.3 0 0 1 10.2 1.4 2.9 2.9 0 0 1-.5 5.8"/><path d="M9 18.5l-1 2.5M13 18.5l-1 2.5M17 18.5l-1 2.5"/>',
+  wxsnow: '<path d="M7 15.5a3.6 3.6 0 0 1 .3-7.2 5.3 5.3 0 0 1 10.2 1.4 2.9 2.9 0 0 1-.5 5.8"/><path d="M8.5 19h.01M12 21h.01M15.5 19h.01M12 17.5h.01" stroke-width="2.6"/>',
+  wxstorm: '<path d="M7 15.5a3.6 3.6 0 0 1 .3-7.2 5.3 5.3 0 0 1 10.2 1.4 2.9 2.9 0 0 1-.5 5.8"/><path d="M12.5 14l-2.5 4h4l-2.5 4"/>',
+  wxfog: '<path d="M4 8h16M3 12h18M5 16h14M7 20h10"/>',
+  bksp: '<path d="M21 5H9l-6 7 6 7h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1z"/><path d="m12 9 6 6M18 9l-6 6"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
   moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',
   bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
@@ -298,6 +304,9 @@ const ICON_NAMES = {home: 'Casa', cal: 'Calendario', chat: 'Chat', habit: 'Obiet
   star: 'Preferiti stella', trophy: 'Trofeo', target: 'Obiettivo', flag: 'Bandiera', rocket: 'Progetti razzo', bulb: 'Idee', spark: 'Novità', bolt: 'Energia', sun: 'Sole', moon: 'Luna', cloud: 'Meteo',
   bell: 'Avvisi', clock: 'Tempo', timer: 'Timer', key: 'Chiavi', lock: 'Privato', tool: 'Riparazioni attrezzi', tag: 'Etichette', coins: 'Risparmi soldi denaro', chart: 'Grafico', users: 'Persone amici', user: 'Profilo',
   smile: 'Umore', shield: 'Sicurezza', grid: 'Varie', journal: 'Diario quaderno', class: 'Corsi lezioni', climb: 'Arrampicata parete', watch: 'Orologio', glove: 'Boxe guantoni', mail: 'Posta', pin2: 'Spillo fissato'};
+/* meteo: sempre icone di sistema, mai emoji (il servizio manda un'emoji, qui diventa l'icona) */
+const WX_IC = {'☀': 'sun', '🌤': 'wxsun', '⛅': 'wxsun', '☁': 'cloud', '🌫': 'wxfog', '🌦': 'wxrain', '🌧': 'wxrain', '🌨': 'wxsnow', '❄': 'wxsnow', '⛈': 'wxstorm', '🌙': 'moon'};
+const wxIco = (d, sz = 20) => `<span class="wxi" role="img" aria-label="${esc(d?.desc || 'meteo')}">${ico(WX_IC[String(d?.icon || '').replace(/\uFE0F/g, '')] || 'cloud', sz)}</span>`;
 const trIcon = t => { if (t?.ic && IC[t.ic]) return t.ic; const e = String(t?.icon || '').replace(/\uFE0F/g, ''); return Object.keys(TR_ICONS).find(k => TR_ICONS[k].replace(/\uFE0F/g, '') === e) || 'table'; };
 /* icona scelta per una sezione (o quella predefinita) */
 const secIcon = (view, def) => { const v = state && state.icons && state.icons[view]; return v && IC[v] ? v : def; };
@@ -647,7 +656,7 @@ function listsRedraw() {
 /* aggiornamento da chi condivide la lista: ogni 15 s mentre la guardi */
 setInterval(() => {
   if (!USER || document.hidden || !(state.view === 'shopping' || $('#listW') || document.body.classList.contains('hub-on'))) return;
-  if (document.activeElement?.closest?.('#main form, .hub-sheet')) return;
+  if (document.activeElement?.closest?.('#main form, .hub-sheet, #hubRoot form')) return;
   const before = listsRev; listsLoad().then(() => { if (listsRev !== before) listsRedraw(); }).catch(() => {});
 }, 15000);
 const initials = n => String(n || '?').split(/\s+/).map(w => w[0] || '').join('').slice(0, 2).toUpperCase();
@@ -3379,7 +3388,7 @@ function loadNextTrip(editing) {
     <span class="chipw ${w.cls}">${esc(w.label)}</span><div class="wmini" id="dtw"></div>
     ${t.checklist.length ? `<div class="muted" style="font-size:13px"><span class="inl">${ico('bag', 14)}</span> ${done}/${t.checklist.length} pronte</div>` : ''}`;
   el.onclick = () => { if (!editing) { state.view = 'trips'; ui.tripId = t.id; render(); } };
-  if (w.n <= 15) weatherFor(t).then(wd => { const x = $('#dtw'); if (x && wd.days.length) x.innerHTML = wd.days.slice(0, 5).map(d => `<span>${d.icon} <b>${tT(d.max)}</b> ${tT(d.min)}</span>`).join(''); }).catch(() => {});
+  if (w.n <= 15) weatherFor(t).then(wd => { const x = $('#dtw'); if (x && wd.days.length) x.innerHTML = wd.days.slice(0, 5).map(d => `<span>${wxIco(d, 16)} <b>${tT(d.max)}</b> ${tT(d.min)}</span>`).join(''); }).catch(() => {});
 }
 
 /* ---------- INSIGHT (Dashboard) ---------- */
@@ -3486,7 +3495,7 @@ function renderTrips() {
   });
   m.querySelectorAll('[data-trip]').forEach(b => b.onclick = () => { ui.tripId = b.dataset.trip; render(); window.scrollTo(0, 0); });
   trips.filter(t => tripWhen(t).n >= 0 && tripWhen(t).n <= 15).forEach(async t => {
-    try { const w = await weatherFor(t); const el = $('#tw-' + t.id); if (el && w.days.length) el.innerHTML = w.days.slice(0, 4).map(d => `<span>${d.icon} <b>${tT(d.max)}</b> ${tT(d.min)}</span>`).join(''); } catch (e) {}
+    try { const w = await weatherFor(t); const el = $('#tw-' + t.id); if (el && w.days.length) el.innerHTML = w.days.slice(0, 4).map(d => `<span>${wxIco(d, 16)} <b>${tT(d.max)}</b> ${tT(d.min)}</span>`).join(''); } catch (e) {}
   });
 }
 let leafletP = null;
@@ -3601,9 +3610,9 @@ function renderTrip(t) {
     const box = $('#tpW'); if (!box) return;
     const c = wd.current, nomi = ['dom', 'lun', 'mar', 'mer', 'gio', 'ven', 'sab'];
     box.innerHTML = `<h2>${ico('cloud', 18)} Meteo</h2>
-      <div class="wnow"><span class="ic">${c.icon}</span><span class="t">${tT(c.temp)}</span><span class="muted" style="font-size:13px">Adesso a ${esc(t.place.name)}: ${esc(c.desc)}${c.feels != null ? ` · percepiti ${tT(c.feels)}` : ''}${c.wind != null ? ` · vento ${Math.round(c.wind)} km/h` : ''}</span></div>
+      <div class="wnow"><span class="ic">${wxIco(c, 30)}</span><span class="t">${tT(c.temp)}</span><span class="muted" style="font-size:13px">Adesso a ${esc(t.place.name)}: ${esc(c.desc)}${c.feels != null ? ` · percepiti ${tT(c.feels)}` : ''}${c.wind != null ? ` · vento ${Math.round(c.wind)} km/h` : ''}</span></div>
       ${wd.days.length ? `<div class="muted" style="font-size:12px">Previsioni per i giorni del viaggio</div><div class="wdays">${wd.days.map(d => { const dd = new Date(d.date + 'T00:00');
-        return `<div class="wday" title="${esc(d.desc)}"><span>${nomi[dd.getDay()]} ${dd.getDate()}</span><span class="ic">${d.icon}</span><b>${tT(d.max)}</b><span class="muted">${tT(d.min)}</span>${d.rain ? `<span style="color:#3b82c4">💧${d.rain}%</span>` : ''}</div>`; }).join('')}</div>` : ''}
+        return `<div class="wday" title="${esc(d.desc)}"><span>${nomi[dd.getDay()]} ${dd.getDate()}</span><span class="ic">${wxIco(d, 22)}</span><b>${tT(d.max)}</b><span class="muted">${tT(d.min)}</span>${d.rain ? `<span style="color:#3b82c4">💧${d.rain}%</span>` : ''}</div>`; }).join('')}</div>` : ''}
       ${wd.climate ? `<div style="font-size:13px"><b>Clima tipico</b> negli stessi giorni del ${wd.climate.year}: ${tT(wd.climate.min)} / ${tT(wd.climate.max)}, ${wd.climate.rainy_days} ${wd.climate.rainy_days === 1 ? 'giorno' : 'giorni'} di pioggia su ${wd.climate.days}.</div>` : ''}
       ${wd.forecast_from ? `<div class="hint" style="margin:0">Le previsioni per le date del viaggio arrivano dal ${fmtD(wd.forecast_from)}.</div>` : ''}
       ${tripWhen(t).n < 0 ? '<div class="hint" style="margin:0">Il viaggio è concluso: qui sopra vedi il meteo di oggi.</div>' : ''}
@@ -5964,6 +5973,7 @@ function hubCfg() {
 }
 const hubSave = () => { try { localStorage.setItem(HUB_KEY, JSON.stringify(HUB.cfg)); } catch (e) {} };
 const hubMain = () => hubCfg().profiles.find(p => p.id === hubCfg().main) || hubCfg().profiles[0];
+const noEmoji = t => String(t || '').replace(/[\u{1F000}-\u{1FAFF}\u2600-\u27BF\u2B00-\u2BFF\uFE0F\u200D\u23E9-\u23FA\u231A\u231B]/gu, '').replace(/[ \t]{2,}/g, ' ');
 const plain = h => { const d = document.createElement('div'); d.innerHTML = String(h || '').replace(/<br\s*\/?>/g, '\n'); return d.textContent; };
 
 /* ---- dati per le schede «da lontano»: titolo, valore grande, riga sotto ---- */
@@ -5978,7 +5988,7 @@ function hubGlance(id) {
       return {v: `${d} di ${H.length}`, s: w ? `acqua ${w.val?.[t] || 0}/${w.target || 8}` : H.length ? 'tocca per spuntare' : ''}; }
     if (id === 'nutrition') { const N = NUT(), E = nutDay(t)?.e || [], k = sumK(E), miss = N.slots.find(s => !E.some(x => x.slot === s.id));
       return {v: N.show && k.any ? fmt(Math.round(k.kcal)) + ' kcal' : `${E.length} ${E.length === 1 ? 'alimento' : 'alimenti'}`, s: miss ? 'manca: ' + miss.name.toLowerCase() : 'giornata completa'}; }
-    if (id === 'journal') { const e = state.journal.entries[t]; return {v: e?.text ? 'Scritto ✓' : "Com'è andata?", s: e?.text ? e.text.slice(0, 40) : 'tocca per scrivere'}; }
+    if (id === 'journal') { const e = state.journal.entries[t]; return {v: e?.text ? 'Scritto' : "Com'è andata?", s: e?.text ? e.text.slice(0, 40) : 'tocca per scrivere'}; }
     if (id === 'expenses') { const it = monthItems(t.slice(0, 7)), out = it.filter(x => x.type === 'out').reduce((a, x) => a + num(x.amount), 0); const v = Object.values(balances()).reduce((a, x) => a + x, 0);
       return {v: EUR(out), s: Math.abs(v) >= 0.005 ? (v > 0 ? 'ti devono ' + EUR(v) : 'devi ' + EUR(-v)) : 'a ' + MESI[new Date().getMonth()].toLowerCase()}; }
     if (id === 'shared') { const b = balances(), P = activePeople().filter(p => Math.abs(b[p.id] || 0) >= 0.005), p = P[0];
@@ -6008,8 +6018,36 @@ function hubNight() {
   return c.from > c.to ? (hm >= c.from || hm < c.to) : (hm >= c.from && hm < c.to);
 }
 function hubRedraw() { if (HUB.on && USER) hubRender(); }
+/* aspetto dello schermo: automatico (chiaro tra alba e tramonto, poi scuro caldo), chiaro, caldo, scuro */
+function hubLook() {
+  let k = hubCfg().look || 'auto';
+  if (k === 'auto') { const d = HUB.w?.days?.[0], hm = new Date().toTimeString().slice(0, 5); k = hm >= (d?.sunrise || '07:00') && hm < (d?.sunset || '19:00') ? 'light' : 'dusk'; }
+  if (k === 'dusk') delete document.body.dataset.hublook; else document.body.dataset.hublook = k;
+}
+const HB_AISLES = ['Frutta e verdura', 'Pane e forno', 'Latte, uova e formaggi', 'Carne e pesce', 'Pasta, riso e dispensa', 'Surgelati', 'Bevande', 'Casa e pulizia', 'Igiene e farmacia', 'Altro'];
+const HB_REC = 'tacuin-hub-recent';
+function hubRecent(L) { try { return (JSON.parse(localStorage.getItem(HB_REC) || '{}')[L.id] || []); } catch (e) { return []; } }
+function hubRemember(L, texts) {
+  try { const m = JSON.parse(localStorage.getItem(HB_REC) || '{}'), old = m[L.id] || [];
+    m[L.id] = texts.concat(old.filter(t => !texts.some(x => fold(x) === fold(t)))).slice(0, 16); localStorage.setItem(HB_REC, JSON.stringify(m)); } catch (e) {}
+}
+async function hubListAdd(text) {
+  const L = listCur(); text = String(text || '').replace(/^(aggiungi|metti)\s+/i, '').trim(); if (!L || !text) return;
+  const before = new Set(L.items.map(i => i.id));
+  const inp = $('#hbLiIn'); if (inp) inp.value = '';
+  await listsOp({op: 'add', list: L.id, text, split: true}, true);
+  const N = listCur(); if (!N) return;
+  HUB.fresh = new Set(N.items.filter(i => !before.has(i.id)).map(i => i.id)); hubRedraw();
+  clearTimeout(HUB.freshT); HUB.freshT = setTimeout(() => { HUB.fresh = null; if (HUB.view === 'list') hubRedraw(); }, 6000);
+}
 function hubRender() {
+  const fi = document.activeElement?.id === 'hbLiIn' ? document.activeElement.value : null;   // non perdere quello che stai scrivendo
+  hubPaint();
+  if (fi != null) { const i = $('#hbLiIn'); if (i) { i.value = fi; i.focus(); } }
+}
+function hubPaint() {
   const r = hubRoot(), now = new Date(), me = USER;
+  hubLook();
   document.body.classList.add('hub-on');
   r.hidden = HUB.view === 'app';
   if (HUB.view === 'app') { hubBack(); return; }
@@ -6023,7 +6061,7 @@ function hubRender() {
   r.innerHTML = `<h1 class="sr-only">Hub di casa di ${esc(me.name)}</h1>
     <div class="hb-top">
       <div class="hb-clock"><b data-hbclock>${now.toTimeString().slice(0, 5)}</b><span>${esc(now.toLocaleDateString('it-IT', {weekday: 'long', day: 'numeric', month: 'long'}))}</span></div>
-      <button class="hb-wx" data-hbset="place" aria-label="Meteo${cfg.place ? ' di ' + esc(cfg.place.name) : ': scegli la città'}">${w ? `<span class="hb-wi" aria-hidden="true">${w.current.icon || ''}</span><span><b>${tT(w.current.temp)}</b><small>${esc(cfg.place.name)} · ${esc(w.current.desc || '')}${w.days[0] ? ` · ${tT(w.days[0].max)}/${tT(w.days[0].min)}` : ''}</small></span>` : `<span><b>${ico('sun', 22)}</b><small>${cfg.place ? 'Meteo…' : 'Scegli la città per il meteo'}</small></span>`}</button>
+      <button class="hb-wx" ${cfg.place ? 'data-hbopen="weather"' : 'data-hbset="place"'} aria-label="${cfg.place ? 'Meteo di ' + esc(cfg.place.name) + ': tocca per i prossimi giorni' : 'Meteo: scegli la città'}">${w ? `<span class="hb-wi">${wxIco(w.current, 40)}</span><span><b>${tT(w.current.temp)}</b><small>${esc(cfg.place.name)} · ${esc(w.current.desc || '')}${w.days[0] ? ` · ${tT(w.days[0].max)}/${tT(w.days[0].min)}` : ''}</small></span>` : `<span><b>${ico('sun', 22)}</b><small>${cfg.place ? 'Meteo…' : 'Scegli la città per il meteo'}</small></span>`}</button>
       <span class="hb-ins" data-hbins>${HUB.ins ? `<b>${esc(HUB.insT || '')}</b> · ${esc(HUB.ins)}` : ''}</span>
       <button class="hb-me" data-hbprof aria-label="Chi sta usando l'hub: ${esc(me.name)}. Tocca per cambiare persona"><span class="av-s">${esc(initials(me.name))}</span>${esc(me.name.split(' ')[0])}${ico('chevd', 16)}</button>
     </div>
@@ -6044,7 +6082,7 @@ function hubNightDraw(r) {
   r.innerHTML = `<button class="hb-night" data-hbwake aria-label="Hub in modalità notte. Tocca per accenderlo">
     <b data-hbclock>${now.toTimeString().slice(0, 5)}</b>
     <span>${o ? `Domani ${o.ev.allDay || !o.ev.start ? '' : esc(o.ev.start) + ' · '}${esc(o.ev.title)}` : 'Domani nessun impegno'}</span>
-    ${HUB.w?.days?.[1] ? `<small>Domani ${HUB.w.days[1].icon} ${tT(HUB.w.days[1].max)}/${tT(HUB.w.days[1].min)}</small>` : ''}</button>`;
+    ${HUB.w?.days?.[1] ? `<small>Domani ${wxIco(HUB.w.days[1], 18)} ${tT(HUB.w.days[1].max)}/${tT(HUB.w.days[1].min)}</small>` : ''}</button>`;
   r.querySelector('[data-hbwake]').onclick = () => { HUB.wake = Date.now() + 60000; hubRender(); };
 }
 function hubBack() {
@@ -6071,8 +6109,31 @@ function hubSection(r, id) {
     body = head('Oggi e prossimi giorni', '') + `<div class="hb-agenda">${Object.keys(byDay).sort().map(k => `<div class="hb-g">${k === t ? 'Oggi' : esc(dayTitle(k))}</div>${byDay[k].map(o => `<div class="hb-ev"><b>${o.ev.allDay || !o.ev.start ? 'tutto il giorno' : esc(o.ev.start)}</b><span>${esc(o.ev.title)}</span></div>`).join('')}`).join('') || '<p class="hb-empty">Nessun impegno nei prossimi 7 giorni.</p>'}</div>`;
   } else if (id === 'list') {
     const L = listCur();
-    body = head(L ? L.name : 'Lista della spesa', L ? `${L.items.filter(i => !i.done).length} da prendere` : '') + (L ? `<div class="hb-big">${L.items.filter(i => !i.done).map(i => `<button class="hb-row" data-hbli="${i.id}" aria-pressed="false"><span class="hb-ck"></span><span class="hb-rt"><b>${esc(i.text)}</b><small>${esc(i.aisle || '')}</small></span></button>`).join('') || '<p class="hb-empty">Niente da comprare. Di\' «aggiungi latte alla spesa».</p>'}</div>` : '<p class="hb-empty">Carico…</p>');
-    if (!L) listsLoad().then(hubRedraw).catch(() => {});
+    if (!L) { body = head('Lista della spesa', '') + '<p class="hb-empty">Carico…</p>'; listsLoad().then(hubRedraw).catch(() => {}); }
+    else {
+      const todo = L.items.filter(i => !i.done), done = L.items.filter(i => i.done), fresh = HUB.fresh || new Set();
+      const others = L.members.filter(m => m.id !== USER.id).map(m => m.name.split(' ')[0]);
+      const rec = hubRecent(L).filter(t => !L.items.some(i => fold(i.text) === fold(t))).slice(0, 8);
+      const G = {}; todo.forEach(i => (G[i.aisle || 'Altro'] = G[i.aisle || 'Altro'] || []).push(i));
+      const ix = a => { const k = HB_AISLES.indexOf(a); return k < 0 ? 99 : k; };
+      body = head(L.name, `${todo.length} da prendere${others.length ? ' · condivisa con ' + others.join(', ') : ''}`) +
+        `<form class="hb-add" data-hbaddf><input id="hbLiIn" placeholder="Aggiungi… es. latte, uova e 2 kg di mele" aria-label="Cosa aggiungere alla lista" autocomplete="off" enterkeyhint="done">
+          ${SR ? `<button type="button" class="hb-btn sec" data-hbdict>${ico('mic', 26)}Detta</button>` : ''}<button class="hb-btn pri">${ico('plus', 26, 2.4)}Aggiungi</button></form>
+        ${rec.length ? `<div class="hb-rec"><span>Presi di recente, tocca per rimetterli:</span>${rec.map(t => `<button class="hb-chip" data-hbre="${esc(t)}">${esc(t)}</button>`).join('')}</div>` : ''}
+        <div class="hb-aisles">${Object.keys(G).sort((a, b) => ix(a) - ix(b)).map(a => `<div class="hb-aisle"><h2>${esc(a)}</h2>${G[a].map(i => `<button class="hb-row${fresh.has(i.id) ? ' new' : ''}" data-hbli="${i.id}" aria-pressed="false"><span class="hb-ck"></span><span class="hb-rt"><b>${esc(i.text)}</b>${fresh.has(i.id) ? '<small>appena aggiunto</small>' : i.by && i.by !== USER.name ? `<small>aggiunto da ${esc(i.by.split(' ')[0])}</small>` : ''}</span></button>`).join('')}</div>`).join('')
+          || '<p class="hb-empty">Niente da comprare. Scrivi qui sopra' + (SR ? ' o tocca «Detta».' : '.') + '</p>'}</div>
+        ${done.length ? `<div class="hb-done"><span>Presi: ${done.length}</span>${done.slice(0, 8).map(i => `<button class="hb-dn" data-hbli="${i.id}" aria-label="${esc(i.text)}, preso: tocca per rimetterlo">${esc(i.text)}</button>`).join('')}<span class="sp"></span><button class="hb-btn sec" data-hbclear>Svuota i presi</button></div>` : ''}`;
+    }
+  } else if (id === 'weather') {
+    const w = HUB.w, cfg = hubCfg();
+    if (!w || !cfg.place) { body = head('Meteo', '') + '<p class="hb-empty">Carico…</p>'; hubWeather(); }
+    else {
+      const c = w.current, d0 = w.days[0] || {}, D = w.days.slice(0, 7), dt = x => new Date(x.date + 'T12:00');
+      const dn = (x, i) => i === 0 ? 'Oggi' : i === 1 ? 'Domani' : dt(x).toLocaleDateString('it-IT', {weekday: 'long'});
+      body = head('Meteo · ' + cfg.place.name, '').replace('<b class="hb-mini"', '<button class="hb-chip" data-hbset="place">Cambia città</button><b class="hb-mini"') +
+        `<div class="hb-wnow">${wxIco(c, 110)}<b>${tT(c.temp)}</b><p><strong>${esc(c.desc || '')}</strong>${[c.feels != null ? 'percepita ' + tT(c.feels) : '', c.wind != null ? 'vento ' + Math.round(c.wind) + ' km/h' : '', c.humidity != null ? 'umidità ' + Math.round(c.humidity) + '%' : ''].filter(Boolean).join(' · ')}${d0.sunrise ? `<br>alba ${esc(d0.sunrise)} · tramonto ${esc(d0.sunset)}` : ''}</p></div>
+        <div class="hb-days">${D.map((x, i) => `<div class="hb-day${i ? '' : ' today'}"><span class="dn">${dn(x, i)}</span><span class="dd">${dt(x).toLocaleDateString('it-IT', {day: 'numeric', month: 'short'})}</span>${wxIco(x, 72)}<span class="tx">${tT(x.max)}<span>${tT(x.min)}</span></span><span class="ds">${esc(x.desc || '')}</span><span class="rn">${x.rain != null ? 'pioggia ' + x.rain + '%' : ''}</span></div>`).join('')}</div>`;
+    }
   } else if (id === 'timer') {
     body = head('Timer', 'su questo dispositivo') + `<div class="hb-timers">${TM.map(x => `<div class="hb-tm${x.rang ? ' rang' : ''}"><small>${esc(x.label)}</small><b data-tleft="${x.id}">${x.rang ? 'Finito!' : tmFmt(x.end - Date.now())}</b>
         <span>${x.rang ? '' : `<button class="hb-chip" data-tplus="${x.id}">+1 min</button>`}<button class="hb-chip strong" data-tstop="${x.id}">${x.rang ? 'Ferma' : 'Annulla'}</button></span></div>`).join('')}
@@ -6098,7 +6159,7 @@ function hubPin(p, then) {
   let v = '';
   const sh = openSheet(`<div class="hb-pin"><span class="av-l">${esc(initials(p.name))}</span><b>Ciao ${esc(p.name.split(' ')[0])}</b>
       <div class="hb-dots" role="status" aria-live="polite" aria-label="Cifre inserite: 0 di 4" data-dots>${'<i></i>'.repeat(4)}</div><p class="hb-err" data-err role="alert"></p>
-      <div class="hb-pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9, '', 0, '⌫'].map(k => k === '' ? '<span></span>' : `<button data-k="${k}" aria-label="${k === '⌫' ? 'Cancella' : k}">${k}</button>`).join('')}</div>
+      <div class="hb-pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9, '', 0, 'del'].map(k => k === '' ? '<span></span>' : `<button data-k="${k}" aria-label="${k === 'del' ? 'Cancella' : k}">${k === 'del' ? ico('bksp', 28) : k}</button>`).join('')}</div>
       <button class="linkbtn" data-x>Annulla</button></div>`, true);
   sh.closest('.sheet-bg').classList.add('hub-sheet');
   const dots = sh.querySelector('[data-dots]'), err = sh.querySelector('[data-err]');
@@ -6106,7 +6167,7 @@ function hubPin(p, then) {
   sh.querySelector('[data-x]').onclick = closeSheet;
   sh.addEventListener('click', async e => {
     const b = e.target.closest('[data-k]'); if (!b) return;
-    if (b.dataset.k === '⌫') v = v.slice(0, -1); else if (v.length < 4) v += b.dataset.k;
+    if (b.dataset.k === 'del') v = v.slice(0, -1); else if (v.length < 4) v += b.dataset.k;
     draw(); err.textContent = '';
     if (v.length === 4) { try { await then(v); closeSheet(); } catch (x) { err.textContent = x.message; v = ''; draw(); } }
   });
@@ -6139,7 +6200,7 @@ function hubTalk(text) {
       const j = await api('api/chat', {text: q}), m = j.messages[0] || {};
       if (m.timer) timerStart(m.timer.label, m.timer.sec);
       const txt = plain(m.html).trim();
-      ans.innerHTML = cleanHTML(m.html || '');
+      ans.innerHTML = cleanHTML(noEmoji(m.html || '')).replace(/\n/g, '<br>');
       try { const u = new SpeechSynthesisUtterance(txt.replace(/[\u{1F300}-\u{1FAFF}☀-➿]/gu, '').slice(0, 400)); u.lang = 'it-IT'; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (e) {}
       syncSilently(); if (LISTS_D != null) listsLoad().then(hubRedraw).catch(() => {});
       setTimeout(hubRedraw, 800);
@@ -6187,6 +6248,8 @@ function hubSettings(what) {
   const sh = openSheet(`<div class="sh-h"><button class="more" data-x aria-label="Chiudi">${ico('x', 22)}</button><b style="flex:1;font-size:17px">Hub di casa</b></div>
     <div class="sh-b">
       <button class="set-row" data-s="edit"><span class="muted">${ico('edit', 20)}</span><span class="nm">Modifica le schede<small>Le tue, su questo dispositivo</small></span>${ico('chev', 18)}</button>
+      <div class="set-row" style="cursor:default;flex-wrap:wrap;gap:12px"><span class="muted">${ico('contrast', 20)}</span><span class="nm">Aspetto dell'hub<small>Vale per questo schermo, per tutti quelli che lo usano</small></span>
+        <div class="hb-looks" role="group" aria-label="Aspetto dell'hub">${[['auto', 'Automatico', 'chiaro di giorno, scuro di sera'], ['light', 'Chiaro', ''], ['warm', 'Caldo', 'carta, luce morbida'], ['dark', 'Scuro', 'nero pieno']].map(([k, n, d]) => `<button class="hb-look" data-look="${k}" aria-pressed="${(cfg.look || 'auto') === k}"><b>${n}</b><small>${d || '&nbsp;'}</small></button>`).join('')}</div></div>
       <button class="set-row" data-s="place"><span class="muted">${ico('sun', 20)}</span><span class="nm">Città per il meteo<small>${esc(cfg.place?.name || 'nessuna')}</small></span>${ico('chev', 18)}</button>
       <div class="set-row" style="cursor:default"><span class="muted">${ico('moon', 20)}</span><span class="nm">Notte<small>Solo l'ora, luce al minimo</small></span>
         <label class="hb-nt"><input type="checkbox" data-non ${cfg.night.on ? 'checked' : ''} aria-label="Notte attiva"> dalle <input type="time" data-nfrom value="${esc(cfg.night.from)}" aria-label="Inizio della notte"> alle <input type="time" data-nto value="${esc(cfg.night.to)}" aria-label="Fine della notte"></label></div>
@@ -6201,6 +6264,7 @@ function hubSettings(what) {
   const nt = () => { cfg.night = {on: sh.querySelector('[data-non]').checked, from: sh.querySelector('[data-nfrom]').value || '22:30', to: sh.querySelector('[data-nto]').value || '07:00'}; hubSave(); };
   sh.querySelectorAll('[data-non],[data-nfrom],[data-nto]').forEach(i => i.onchange = nt);
   sh.addEventListener('click', async e => {
+    const lk = e.target.closest('[data-look]'); if (lk) { cfg.look = lk.dataset.look; hubSave(); sh.querySelectorAll('[data-look]').forEach(x => x.setAttribute('aria-pressed', String(x === lk))); hubLook(); return; }
     const b = e.target.closest('[data-s]'); if (!b) return; const k = b.dataset.s;
     if (k === 'edit') { closeSheet(); HUB.view = 'app'; state.view = 'home'; ui.dashEdit = devId(); render(); hubRender(); }
     else if (k === 'place') { closeSheet(); hubSettings('place'); }
@@ -6213,6 +6277,7 @@ function hubSettings(what) {
   });
 }
 function hubWire(r) {
+  const f = r.querySelector('[data-hbaddf]'); if (f) f.onsubmit = e => { e.preventDefault(); hubListAdd(f.querySelector('input').value); };
   r.onclick = e => {
     HUB.idle = Date.now();
     const o = e.target.closest('[data-hbopen]'); if (o) { HUB.view = o.dataset.hbopen === 'insights' ? 'home' : o.dataset.hbopen; if (o.dataset.hbopen === 'insights') { HUB.view = 'app'; state.view = 'home'; render(); } hubRender(); return; }
@@ -6227,6 +6292,10 @@ function hubWire(r) {
     const hc = e.target.closest('[data-hbcnt]'); if (hc) { const h = state.habits.list.find(x => x.id === hc.dataset.hbcnt); if (h) { countAdd(h, today(), h.done[today()] ? -(h.val?.[today()] || 0) : 1); save(); hubRender(); } return; }
     const td = e.target.closest('[data-hbtodo]'); if (td) { const x = state.todos.find(y => y.id === td.dataset.hbtodo); if (x) { x.done = !x.done; if (x.done && x.date < today()) x.date = today(); save(); hubRender(); } return; }
     const li = e.target.closest('[data-hbli]'); if (li) { const L = listCur(); if (L) { li.classList.add('on'); listsOp({op: 'toggle', list: L.id, item: li.dataset.hbli}, true); } return; }
+    const re = e.target.closest('[data-hbre]'); if (re) { hubListAdd(re.dataset.hbre); return; }
+    if (e.target.closest('[data-hbclear]')) { const L = listCur(); if (L) { hubRemember(L, L.items.filter(i => i.done).map(i => i.text)); listsOp({op: 'clear', list: L.id}); } return; }
+    const dc = e.target.closest('[data-hbdict]'); if (dc) { const inp = $('#hbLiIn'); dc.classList.add('live'); inp.placeholder = 'Ti ascolto…';
+      listenOnce(t => { inp.value = t; }, t => { dc.classList.remove('live'); inp.placeholder = 'Aggiungi… es. latte, uova e 2 kg di mele'; if (t) hubListAdd(t); }); return; }
   };
 }
 async function hubWeather() {
@@ -6253,6 +6322,7 @@ async function hubStart() {
   }, 1000);
   let night = hubNight();
   setInterval(async () => {
+    hubLook();
     if (hubNight() !== night) { night = hubNight(); if (!sheetEl) hubRender(); }
     const main = hubMain();
     if (main && main.id !== USER.id && Date.now() - HUB.idle > 120000 && !sheetEl) {

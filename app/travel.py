@@ -93,7 +93,9 @@ class Travel:
             out["days"].append({"date": day, "icon": ic, "desc": desc,
                                 "max": (dl.get("temperature_2m_max") or [None])[i], "min": (dl.get("temperature_2m_min") or [None])[i],
                                 "rain": (dl.get("precipitation_probability_max") or [None])[i],
-                                "rain_mm": (dl.get("precipitation_sum") or [None])[i]})
+                                "rain_mm": (dl.get("precipitation_sum") or [None])[i],
+                                "sunrise": str((dl.get("sunrise") or [""] * (i + 1))[i] or "")[11:16],
+                                "sunset": str((dl.get("sunset") or [""] * (i + 1))[i] or "")[11:16]})
         last = today + timedelta(days=FORECAST_DAYS - 1)
         if s and (e or s) > last:
             # date del viaggio (in parte) oltre le previsioni: clima degli stessi giorni dell'anno scorso
