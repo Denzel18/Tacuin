@@ -275,14 +275,14 @@ La disposizione sta nel tuo account, non nel browser: in **Impostazioni → Disp
 
 ## Hub di casa (/hub)
 
-Un tablet in cucina, sempre acceso, usato da tutta la famiglia, un po' come Alexa. Apri **tuo-dominio/hub**, oppure vai in **Impostazioni → Dispositivi e dashboard → Usa questo dispositivo come hub di casa**.
+Uno schermo grande in casa (un monitor, una TV, un PC in cucina), sempre acceso e usato da tutta la famiglia, un po' come Alexa. Apri **tuo-dominio/hub**, oppure vai in **Impostazioni → Dispositivi e dashboard → Usa questo dispositivo come hub di casa**. Su telefoni e tablet (iPhone, iPad, Android) l'hub non c'è: lì si usa l'app normale, e l'indirizzo /hub riporta all'app.
 
-- **Schermata principale**: ora e data in grande, meteo della città scelta, il primo insight dell'assistente e le tue schede da leggere a distanza (Oggi, Da fare, Lista della spesa, Timer, Abitudini, Alimentazione, Spese, Chi deve cosa, Prossimo viaggio, Palestra…). L'hub ha una dashboard sua, diversa da quella che usi sullo stesso tablet come app: la cambi con la matita da ⚙ → «Modifica le schede».
+- **Schermata principale**: ora e data in grande, meteo della città scelta, il primo insight dell'assistente e le tue schede da leggere a distanza (Oggi, Da fare, Lista della spesa, Timer, Abitudini, Alimentazione, Spese, Chi deve cosa, Prossimo viaggio, Palestra…). L'hub ha una dashboard sua, diversa da quella che usi sullo stesso computer come app: la cambi con la matita da ⚙ → «Modifica le schede».
 - **A tutto schermo**: toccando Abitudini, Da fare, Oggi, Lista della spesa o Timer si apre una pagina con pulsanti grandi. Le altre schede aprono la sezione dell'app, con «Torna all'hub» in basso.
 - **A voce**: «Tocca e parla» usa il riconoscimento vocale del browser. La domanda va all'assistente di Tacuìn, la risposta compare sullo schermo e viene letta ad alta voce (sintesi vocale del dispositivo). Sotto ci sono esempi da toccare. Sui browser senza microfono si scrive.
 - **Più persone**: tocca il tuo nome in alto. Chi vuole usare l'hub si aggiunge una volta sola, con email e password (e il codice, se ha la verifica in due passaggi); poi basta toccare il suo profilo. Ognuno vede solo i suoi dati, mai quelli degli altri. Chi vuole mette un **PIN di 4 cifre** (dopo 5 PIN sbagliati il profilo si blocca per 5 minuti). Dopo **2 minuti senza tocchi** l'hub torna alla persona principale. Se la principale ha il PIN, l'hub mostra la scelta delle persone.
 - **Notte**: dalle 22:30 alle 7:00 (orari modificabili, o spegnibile) resta solo l'ora in luce bassa, con il primo impegno e il meteo di domani; un tocco riaccende l'hub per un minuto.
-- **Schermo sempre acceso** finché la pagina è aperta (Wake Lock del browser). Su iPad conviene anche «Accesso guidato».
+- **Schermo sempre acceso** finché la pagina è aperta (Wake Lock del browser).
 
 Il collegamento di ogni persona all'hub è un codice che sta solo in quel browser; il server ne conserva solo l'impronta (hash) e lo fa scadere dopo 180 giorni. «Toglimi da questo hub» lo cancella; se cambi o reimposti la password, il collegamento si cancella su tutti gli hub e devi riaggiungerti.
 

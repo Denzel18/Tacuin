@@ -1140,7 +1140,7 @@ function devicesSheet() {
   const sh = openSheet(`<div class="sh-h"><button class="more" data-x aria-label="Chiudi">${ico('x', 22)}</button><b style="flex:1;font-size:17px">Dispositivi e dashboard</b></div>
     <div class="sh-b"><div data-rows>${rows()}</div>
     <p class="muted" style="margin:14px 4px 0;font-size:13px;line-height:1.5">Ogni dispositivo ha la sua dashboard. Uno nuovo parte dal modello del suo tipo (telefono, tablet, computer, hub). Da qui puoi sistemare anche quella di un altro dispositivo, per esempio il tablet in cucina dal PC. Tocca un nome per cambiarlo.</p>
-    <a class="set-row" href="/hub" style="margin-top:12px;text-decoration:none"><span class="muted">${ico('hub', 22)}</span><span class="nm">Usa questo dispositivo come hub di casa<small>Schermo sempre acceso, a voce, per tutta la famiglia: ideale per un tablet in cucina</small></span>${ico('chev', 18)}</a></div>`, true);
+    ${hubBig() ? `<a class="set-row" href="/hub" style="margin-top:12px;text-decoration:none"><span class="muted">${ico('hub', 22)}</span><span class="nm">Usa questo dispositivo come hub di casa<small>Schermo sempre acceso, a voce, per tutta la famiglia: per un monitor o una TV in casa</small></span>${ico('chev', 18)}</a>` : ''}</div>`, true);
   sh.querySelector('[data-x]').onclick = closeSheet;
   sh.addEventListener('click', e => {
     const ed = e.target.closest('[data-edw]'); if (ed) { closeSheet(); state.view = 'home'; ui.dashEdit = ed.dataset.edw; save(); render(); return; }
@@ -5946,7 +5946,14 @@ async function botStatus() {
 /* ---------- HUB DI CASA (/hub): tablet sempre acceso, a voce, più persone, notte ----------
    Le impostazioni dell'hub (città, notte, persone collegate) sono del dispositivo: stanno nel browser.
    Le schede sono la dashboard di chi sta usando l'hub su questo dispositivo (si cambiano con la matita). */
-var HUB = {on: location.pathname === '/hub', view: 'home', idle: Date.now(), wake: 0, lock: null, w: null, cfg: null};
+/* l'hub è per uno schermo grande in casa (monitor, TV, PC in cucina): non su telefoni e tablet */
+function hubBig() {
+  const u = navigator.userAgent, ipad = /iPad/.test(u) || (/Macintosh/.test(u) && navigator.maxTouchPoints > 1);
+  if (/iPhone|iPod/.test(u) || ipad) return false;
+  if (/Android/.test(u) && !/\bTV\b|AFT|BRAVIA|SmartTV|GoogleTV/i.test(u)) return false;
+  return Math.max(screen.width, screen.height) >= 1280;
+}
+var HUB = {on: location.pathname === '/hub' && hubBig(), asked: location.pathname === '/hub', view: 'home', idle: Date.now(), wake: 0, lock: null, w: null, cfg: null};
 const HUB_KEY = 'tacuin-hub';
 function hubCfg() {
   if (HUB.cfg) return HUB.cfg;
@@ -6284,6 +6291,7 @@ async function init() {
   if (HUB.on && REMOTE && USER) state.view = 'home';
   render();
   if (HUB.on && REMOTE && USER) hubStart();
+  else if (HUB.asked) { history.replaceState(null, '', '/' + location.hash); setTimeout(() => toast("L'hub di casa è pensato per uno schermo grande (PC, monitor o TV): su telefono e tablet usa l'app."), 600); }
   if (invite) checkInviteHash(invite);
   if (REMOTE) {
     if (dirty) writeNow(); else setSaved('Sincronizzato ✓');
