@@ -261,6 +261,12 @@ Una pagina al giorno: l'**umore** (cinque faccine), il testo (si salva da solo) 
 Scrivere nel diario segna da sola l'abitudine **«Scrivere nel diario»**, che i nuovi utenti hanno già pronta (chi c'era già può aggiungerla con quel nome).
 Dall'assistente: **diario: oggi giornata lenta e bella** aggiunge il testo alla pagina di oggi; **diario** la mostra.
 
+## Dashboard: ognuno la sua, su ogni dispositivo
+
+Ogni dispositivo (telefono, tablet, PC, hub) ha la sua Home. Tocca la **matita** in alto: trascini le schede dalla maniglia (o le sposti con le frecce, anche da tastiera), scegli la grandezza (S, M, L), le togli con l'occhio e ne aggiungi dal catalogo (Oggi, Da fare, Diario, Insight, Spese, Chi deve cosa, Investimenti, Progetti, Abitudini, Alimentazione, Palestra, Prossimo viaggio). «Copia da un altro dispositivo» e «Ripristina» sono in fondo.
+
+La disposizione sta nel tuo account, non nel browser: in **Impostazioni → Dispositivi e dashboard** vedi tutti i dispositivi, li rinomini e con la matita sistemi la dashboard di uno qualunque (per esempio quella del tablet in cucina, dal PC). Un dispositivo nuovo parte dal modello del suo tipo. Le sezioni nascoste da «Personalizza menu» non compaiono.
+
 ## Valuta
 
 In **Impostazioni → Valuta** ognuno sceglie la sua moneta (predefinita: euro). Cambia come si vedono gli importi in tutta l'app, nelle risposte dell'assistente, nelle email e nelle notifiche; vale per l'account, su tutti i dispositivi. **Non converte** gli importi già registrati: 6,00 € diventano 6,00 USD. Fanno eccezione i prezzi di borsa presi dall'ISIN, che arrivano già convertiti nella valuta scelta. Nella tabella Spese gli importi hanno sempre i decimali e il simbolo; quando ne tocchi uno per modificarlo scrivi solo il numero. L'assistente capisce anche «12$», «12 usd», «€12».

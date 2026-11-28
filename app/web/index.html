@@ -60,6 +60,7 @@ window.lookApply = function (p) {
 <link rel="stylesheet" href="/css/16-login.css?v=ASSETV">
 <link rel="stylesheet" href="/css/17-menu.css?v=ASSETV">
 <link rel="stylesheet" href="/css/18-accessibility.css?v=ASSETV">
+<link rel="stylesheet" href="/css/19-dashboard.css?v=ASSETV">
 </head>
 <body>
 <div id="auth" class="auth" role="main" hidden></div>
@@ -191,6 +192,9 @@ const IC = {
   timer: '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 13.5V9.5M9.5 2.5h5M12 2.5v3.5M18.5 6.5l1.5-1.5"/>',
   chart: '<path d="M4 20h16M7 16v-5M12 16V7M17 16v-8"/>',
   edit: '<path d="M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17z"/>',
+  up: '<path d="M12 19V5M6 11l6-6 6 6"/>', dn: '<path d="M12 5v14M6 13l6 6 6-6"/>',
+  tablet: '<rect x="4" y="2.5" width="16" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
+  hub: '<rect x="2.5" y="4" width="19" height="12.5" rx="2"/><path d="M8 20.5h8M12 16.5v4"/>',
   trash: '<path d="M4 7h16M9.5 7V4.5h5V7M6 7l1 13.5h10L18 7"/>',
   game: '<rect x="2.5" y="7" width="19" height="11" rx="5.5"/><path d="M7 11v3M5.5 12.5h3M15.5 12h.01M18 13.5h.01"/>',
   book: '<path d="M4 4.5A1.5 1.5 0 0 1 5.5 3H20v15H5.5A1.5 1.5 0 0 0 4 19.5z"/><path d="M4 19.5A1.5 1.5 0 0 0 5.5 21H20v-3"/>',
@@ -575,6 +579,7 @@ $('#nav').addEventListener('click', e => {
 let pendingCount = 0;
 function renderMain() {
   closeMenu();
+  if (state.view !== 'home') ui.dashEdit = null;
   if (state.view === 'profile' && USER) renderProfile();
   else if (state.view === 'chat' && USER) renderChat();
   else if (state.view === 'trips' && USER) renderTrips();
@@ -600,70 +605,335 @@ function sharedKv() {
   const v = Object.values(balances()).reduce((a, x) => a + x, 0);
   return `<div>Condivise<b class="${sign(v)}">${Math.abs(v) < 0.005 ? 'Tutti pari' : (v > 0 ? 'Ti devono ' + EUR(v) : 'Devi ' + EUR(-v))}</b></div>`;
 }
-function renderDashboard() {
-  const m = $('#main'), t = today(), ym = t.slice(0, 7), now = new Date();
-  const h = now.getHours(), saluto = h < 5 ? 'Buonanotte' : h < 13 ? 'Buongiorno' : h < 18 ? 'Buon pomeriggio' : 'Buonasera';
-  // abitudini
-  const H = state.habits.list, doneT = H.filter(x => x.done[t]).length;
-  // spese
+/* ---------- DASHBOARD: ogni dispositivo la sua ----------
+   La disposizione sta nei dati dell'account (state.dash.devices[id]), non nel browser: non si perde pulendo la cache
+   e si può sistemare la dashboard di un dispositivo da un altro (es. quella del tablet in cucina dal PC). */
+const DEV_KEY = 'tacuin-dev';
+let _devId = null;
+function devId() {
+  if (_devId) return _devId;
+  try {
+    let d = localStorage.getItem(DEV_KEY);
+    if (!/^[a-z0-9]{10,24}$/.test(d || '')) { d = (uid() + uid()).slice(0, 14); localStorage.setItem(DEV_KEY, d); }
+    return (_devId = d);
+  } catch (e) { return (_devId = 'questobrowser'); }  // senza memoria nel browser: una dashboard sola per questi casi
+}
+function devKind() {
+  if (typeof HUB !== 'undefined' && HUB.on) return 'hub';
+  const touch = matchMedia('(pointer:coarse)').matches || navigator.maxTouchPoints > 1, big = Math.max(screen.width, screen.height);
+  if (touch && big < 900) return 'phone';
+  if (touch || /iPad|Tablet/i.test(navigator.userAgent)) return 'tablet';
+  return 'pc';
+}
+function devModel() {
+  const u = navigator.userAgent;
+  if (/iPhone/.test(u)) return 'iPhone';
+  if (/iPad/.test(u) || (/Macintosh/.test(u) && navigator.maxTouchPoints > 1)) return 'iPad';
+  if (/Android/.test(u)) return /Mobile/.test(u) ? 'Telefono Android' : 'Tablet Android';
+  if (/Macintosh/.test(u)) return 'Mac';
+  if (/Windows/.test(u)) return 'PC Windows';
+  if (/CrOS/.test(u)) return 'Chromebook';
+  if (/Linux/.test(u)) return 'PC Linux';
+  return 'Dispositivo';
+}
+const DEV_IC = {phone: 'phone', tablet: 'tablet', pc: 'laptop', hub: 'hub'};
+const DEV_KIND = {phone: 'telefono', tablet: 'tablet', pc: 'computer', hub: 'hub'};
+
+/* le schede: nome, gruppo nel catalogo, sezione del menu (se la nascondi sparisce anche qui) e contenuto */
+const DW = {
+  cal:       {nm: 'Oggi', d: 'Appuntamenti di oggi e dei prossimi giorni', ic: 'cal', g: 'Oggi', sec: 'calendar', html: e => calPanel(dashHas('todo', e))},
+  todo:      {nm: 'Da fare', d: 'Le cose da fare di oggi, da spuntare', ic: 'habit', g: 'Oggi', sec: 'calendar', html: () => todoPanel()},
+  journal:   {nm: 'Diario', d: 'La pagina di oggi', ic: 'journal', g: 'Oggi', sec: 'journal', html: () => journalPanel()},
+  insights:  {nm: "L'assistente ha notato", d: 'Previsioni, anomalie, spese ricorrenti', ic: 'spark', g: 'Oggi', html: () => '<section class="panel ins" id="insPanel" hidden></section>'},
+  expenses:  {nm: 'Spese del mese', d: 'Uscite, entrate, categorie', ic: 'wallet', g: 'Casa e conti', sec: 'expenses', html: () => expPanel()},
+  shared:    {nm: 'Chi deve cosa', d: 'Saldi delle spese condivise', ic: 'users', g: 'Casa e conti', sec: 'expenses', html: () => sharedPanel()},
+  investments: {nm: 'Investimenti', d: 'Valore e guadagno', ic: 'trend', g: 'Casa e conti', sec: 'investments', html: () => invPanel()},
+  projects:  {nm: 'Progetti', d: 'I tuoi progetti e le loro voci', ic: 'table', g: 'Casa e conti', html: () => projPanel()},
+  habits:    {nm: 'Abitudini', d: 'Da spuntare con un tocco', ic: 'habit', g: 'Salute e tempo libero', sec: 'habits', html: () => habitsPanel()},
+  nutrition: {nm: 'Alimentazione', d: 'Cosa hai mangiato oggi', ic: 'food', g: 'Salute e tempo libero', sec: 'nutrition', html: () => nutPanel()},
+  gym:       {nm: 'Palestra', d: 'Allenamenti della settimana', ic: 'gym', g: 'Salute e tempo libero', sec: 'gym', html: () => gymPanel() || `<section class="panel"><div class="panel-h"><h2>${ico('gym', 18)} Palestra</h2></div><p class="muted" style="margin:0">Nessun allenamento ancora.</p></section>`},
+  trip:      {nm: 'Prossimo viaggio', d: 'Quanto manca, meteo, valigia', ic: 'plane', g: 'Salute e tempo libero', sec: 'trips', html: () => '<section class="panel" id="tripW" hidden></section>'},
+};
+const DW_GROUPS = ['Oggi', 'Casa e conti', 'Salute e tempo libero'];
+/* modelli di partenza: telefono, tablet e PC come la Home di sempre; l'hub con le schede da leggere a distanza */
+const DASH_TPL = {
+  pc: [['cal', 'm'], ['habits', 'm'], ['insights', 'l'], ['trip', 's'], ['expenses', 's'], ['investments', 's'], ['projects', 's'], ['gym', 's']],
+  tablet: [['cal', 'm'], ['habits', 'm'], ['insights', 'l'], ['trip', 's'], ['expenses', 's'], ['investments', 's'], ['projects', 's'], ['gym', 's']],
+  phone: [['cal', 'm'], ['habits', 'm'], ['insights', 'l'], ['trip', 'm'], ['expenses', 'm'], ['investments', 'm'], ['projects', 'm'], ['gym', 'm']],
+  hub: [['cal', 's'], ['todo', 's'], ['habits', 's'], ['nutrition', 's'], ['expenses', 's'], ['shared', 's'], ['trip', 's'], ['gym', 's']],
+};
+const dashTpl = k => (DASH_TPL[k] || DASH_TPL.pc).map(([id, size]) => ({id, size}));
+function DASH() {
+  if (!state.dash || typeof state.dash !== 'object') state.dash = {};
+  if (!state.dash.devices || typeof state.dash.devices !== 'object') state.dash.devices = {};
+  return state.dash;
+}
+function cleanW(w) {
+  const seen = new Set();
+  return (Array.isArray(w) ? w : []).filter(x => x && DW[x.id] && !seen.has(x.id) && seen.add(x.id))
+    .map(x => ({id: x.id, size: ['s', 'm', 'l'].includes(x.size) ? x.size : 'm'}));
+}
+/* il dispositivo: se è questo e non esiste ancora, lo crea dal modello del suo tipo */
+function dashDev(id = devId()) {
+  const D = DASH().devices;
+  if (!D[id] && id === devId()) {
+    const k = devKind(), first = USER ? USER.name.split(' ')[0] : '';
+    D[id] = {name: devModel() + (first ? ' di ' + first : ''), kind: k, w: dashTpl(k), seen: today()};
+    save();
+  }
+  const d = D[id]; if (!d) return null;
+  d.w = cleanW(d.w);
+  if (id === devId()) {
+    const k = devKind();
+    if (d.seen !== today()) { d.seen = today(); save(); }  // una volta al giorno: «visto oggi» nell'elenco dei dispositivi
+    if (k === 'hub' && d.kind !== 'hub') { d.kind = 'hub'; save(); }
+  }
+  return d;
+}
+const dashHidden = () => new Set(state.menu?.hidden || []);
+const dashHas = (id, editing) => (dashDev(editing || devId())?.w || []).some(x => x.id === id);
+function dashWidgets(d) {
+  const hid = dashHidden();
+  return d.w.filter(x => !DW[x.id].sec || !hid.has(DW[x.id].sec));
+}
+
+/* ---- le schede ---- */
+function habitsPanel() {
+  const t = today(), H = state.habits.list, doneT = H.filter(x => x.done[t]).length;
+  return `<section class="panel">
+    <div class="panel-h"><h2>${ico(secIcon('habits', 'habit'), 18)} Abitudini di oggi</h2><button data-go="habits">Apri →</button></div>
+    <div class="big">${doneT} <span class="muted">/ ${H.length} completate</span></div>
+    <div class="progress" style="margin:0"><div style="width:${H.length ? doneT / H.length * 100 : 0}%"></div></div>
+    <div class="dl">${H.length ? H.map((x, i) => `<button data-hab="${x.id}" class="${x.done[t] ? 'done' : ''}">
+      <span class="dot" style="${x.done[t] ? `background:hsl(${hue(i)} 55% 48%);border-color:transparent` : ''}">${x.done[t] ? '✓' : ''}</span>
+      <span class="nm">${esc(x.name)}</span><span class="r">${streak(x) ? `<span class="inl">${ico('flame', 14)}${streak(x)}</span>` : ''}</span></button>`).join('')
+      : '<p class="muted">Nessuna abitudine ancora. Usa il + per aggiungerne una.</p>'}</div>
+  </section>`;
+}
+function expPanel() {
+  const now = new Date(), ym = today().slice(0, 7);
   const items = monthItems(ym), sum = ty => items.filter(x => x.type === ty).reduce((a, x) => a + num(x.amount), 0);
-  const inc = sum('in'), out = sum('out'), bal = inc - out;
-  const by = {}; items.filter(x => x.type === 'out').forEach(x => by[x.category] = (by[x.category] || 0) + num(x.amount));
+  const inc = sum('in'), out = sum('out'), bal = inc - out, by = {};
+  items.filter(x => x.type === 'out').forEach(x => by[x.category] = (by[x.category] || 0) + num(x.amount));
   const top = Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 3);
   const last = items.slice().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3);
-  // investimenti
+  return `<section class="panel">
+    <div class="panel-h"><h2>${ico(secIcon('expenses', 'wallet'), 18)} Spese · ${MESI[now.getMonth()]}</h2><button data-go="expenses">Apri →</button></div>
+    <div><div class="muted">Uscite del mese</div><div class="big neg">${EUR(out)}</div></div>
+    <div class="kv"><div>Entrate<b class="pos">${EUR(inc)}</b></div><div>Saldo<b class="${sign(bal)}">${EUR(bal)}</b></div>${sharedKv()}</div>
+    ${top.length ? `<div class="bars">${top.map(([c, v]) => `<div class="bar"><div class="row"><span>${esc(c)}</span><span>${EUR(v)}</span></div><div class="track"><div class="fill" style="width:${v / top[0][1] * 100}%;background:hsl(${hue(Math.max(0, state.expenses.categories.indexOf(c)))} 55% 50%)"></div></div></div>`).join('')}</div>` : ''}
+    ${last.length ? `<div class="dl">${last.map(x => `<div class="li"><span class="nm">${esc(x.desc || x.category)}</span><span class="r ${x.type === 'in' ? 'pos' : 'neg'}">${x.type === 'in' ? '+' : '−'}${EUR(num(x.amount))}</span></div>`).join('')}</div>` : '<p class="muted">Nessun movimento questo mese.</p>'}
+  </section>`;
+}
+function invPanel() {
   let inv = 0, val = 0; state.investments.items.forEach(x => { const c = invCalc(x); inv += c.inv; val += c.val; });
-  const pl = val - inv;
+  const pl = val - inv, n = state.investments.items.length;
+  return `<section class="panel">
+    <div class="panel-h"><h2>${ico(secIcon('investments', 'trend'), 18)} Investimenti</h2><button data-go="investments">Apri →</button></div>
+    <div><div class="muted">Valore attuale</div><div class="big">${EUR(val)}</div></div>
+    <div class="kv"><div>Investito<b>${EUR(inv)}</b></div><div>Guadagno / perdita<b class="${sign(pl)}">${EUR(pl)}${inv ? ` (${PCT(pl / inv * 100)})` : ''}</b></div></div>
+    <p class="muted" style="margin:0">${n} ${n === 1 ? 'posizione' : 'posizioni'}</p>
+  </section>`;
+}
+function projPanel() {
+  return `<section class="panel">
+    <div class="panel-h"><h2>${ico('table', 18)} Progetti</h2></div>
+    <div class="dl">${state.trackers.length ? state.trackers.map(x => `<button data-tr="${x.id}"><span class="muted">${ico(trIcon(x), 18)}</span><span class="nm">${esc(x.name || 'Senza titolo')}</span><span class="r">${x.rows.length} ${x.rows.length === 1 ? 'voce' : 'voci'}</span></button>`).join('')
+      : '<p class="muted">Nessun progetto. Usa il + per crearne uno.</p>'}</div>
+  </section>`;
+}
+function todoPanel() {
+  const t = today(), L = todosFor(t), done = L.filter(x => x.done).length;
+  return `<section class="panel">
+    <div class="panel-h"><h2>${ico('habit', 18)} Da fare</h2><span class="muted" style="font-size:13px">${L.length ? `${done} di ${L.length}` : ''}</span></div>
+    <div>${L.map(x => calRow({t: 'todo', title: x.text, done: x.done, todo: x.id, sub: !x.done && x.date < t ? 'rimandata' : ''})).join('') || '<p class="muted" style="margin:0 0 6px">Niente da fare oggi.</p>'}${todoForm(t)}</div>
+  </section>`;
+}
+function journalPanel() {
+  const e = state.journal.entries[today()], txt = (e?.text || '').trim();
+  return `<section class="panel">
+    <div class="panel-h"><h2>${ico(secIcon('journal', 'journal'), 18)} Diario</h2><button data-go="journal">Apri →</button></div>
+    ${txt ? `<p style="margin:0;line-height:1.5;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden">${esc(txt)}</p>`
+      : `<p class="muted" style="margin:0">Com'è andata oggi?</p><div class="row-btns"><button class="ghost" data-go="journal">${ico('edit', 16)}Scrivi nel diario</button></div>`}
+  </section>`;
+}
+function nutPanel() {
+  const N = NUT(), d = nutDay(today()), E = d?.e || [], tot = sumK(E);
+  const by = N.slots.map(s => [s, E.filter(x => x.slot === s.id)]);
+  const next = N.slots.find(s => !E.some(x => x.slot === s.id)) || N.slots[N.slots.length - 1];
+  return `<section class="panel">
+    <div class="panel-h"><h2>${ico(secIcon('nutrition', 'food'), 18)} Alimentazione</h2><button data-go="nutrition">Apri →</button></div>
+    <div class="big">${N.show && tot.any ? fmt(Math.round(tot.kcal)) + ' <span class="muted">kcal oggi</span>' : E.length + ` <span class="muted">${E.length === 1 ? 'alimento oggi' : 'alimenti oggi'}</span>`}</div>
+    <div class="dl">${by.map(([s, L]) => `<div class="li"><span class="nm">${esc(s.name)}</span><span class="r muted">${L.length ? esc(L.map(x => x.name.split(' · ')[0]).join(', ')) : '—'}</span></div>`).join('')}</div>
+    ${next ? `<div class="row-btns"><button class="ghost" data-nutadd="${next.id}">${ico('plus', 16, 2.2)}${esc(next.name)}</button></div>` : ''}
+  </section>`;
+}
+function sharedPanel() {
+  const b = balances(), P = activePeople(), rows = P.filter(p => Math.abs(b[p.id] || 0) >= 0.005);
+  return `<section class="panel">
+    <div class="panel-h"><h2>${ico('users', 18)} Chi deve cosa</h2><button data-go="expenses" data-shtab>Apri →</button></div>
+    ${!P.length ? '<p class="muted" style="margin:0">Nessuna spesa condivisa. Aggiungi le persone da Spese → Condivise.</p>'
+      : rows.length ? `<div class="dl">${rows.map(p => `<div class="li"><span class="nm">${esc(p.name)}</span><span class="r">${balText(p.name, b[p.id])}</span></div>`).join('')}</div>`
+      : '<p class="muted" style="margin:0">Siete tutti pari.</p>'}
+  </section>`;
+}
 
-  m.innerHTML = `
-    <div class="head">${hIcon('home')}<h1 class="title">${saluto}${USER ? ', ' + esc(USER.name.split(' ')[0]) : ''}</h1></div>
-    <div class="greet">${now.toLocaleDateString('it-IT', {weekday: 'long', day: 'numeric', month: 'long'})}${homeSummary(t)}</div>
-    <div class="dash dash-top">
-      ${calPanel()}
-      <section class="panel">
-        <div class="panel-h"><h2>${ico(secIcon('habits', 'habit'), 18)} Abitudini di oggi</h2><button data-go="habits">Apri →</button></div>
-        <div class="big">${doneT} <span class="muted">/ ${H.length} completate</span></div>
-        <div class="progress" style="margin:0"><div style="width:${H.length ? doneT / H.length * 100 : 0}%"></div></div>
-        <div class="dl">${H.length ? H.map((x, i) => `<button data-hab="${x.id}" class="${x.done[t] ? 'done' : ''}">
-          <span class="dot" style="${x.done[t] ? `background:hsl(${hue(i)} 55% 48%);border-color:transparent` : ''}">${x.done[t] ? '✓' : ''}</span>
-          <span class="nm">${esc(x.name)}</span><span class="r">${streak(x) ? `<span class="inl">${ico('flame', 14)}${streak(x)}</span>` : ''}</span></button>`).join('')
-          : '<p class="muted">Nessuna abitudine ancora. Usa il + per aggiungerne una.</p>'}</div>
-      </section>
-    </div>
-    <section class="panel ins" id="insPanel" hidden></section>
-    <div class="dash dash-rest">
-      <section class="panel">
-        <div class="panel-h"><h2>${ico(secIcon('expenses', 'wallet'), 18)} Spese · ${MESI[now.getMonth()]}</h2><button data-go="expenses">Apri →</button></div>
-        <div><div class="muted">Uscite del mese</div><div class="big neg">${EUR(out)}</div></div>
-        <div class="kv"><div>Entrate<b class="pos">${EUR(inc)}</b></div><div>Saldo<b class="${sign(bal)}">${EUR(bal)}</b></div>${sharedKv()}</div>
-        ${top.length ? `<div class="bars">${top.map(([c, v]) => `<div class="bar"><div class="row"><span>${esc(c)}</span><span>${EUR(v)}</span></div><div class="track"><div class="fill" style="width:${v / top[0][1] * 100}%;background:hsl(${hue(Math.max(0, state.expenses.categories.indexOf(c)))} 55% 50%)"></div></div></div>`).join('')}</div>` : ''}
-        ${last.length ? `<div class="dl">${last.map(x => `<div class="li"><span class="nm">${esc(x.desc || x.category)}</span><span class="r ${x.type === 'in' ? 'pos' : 'neg'}">${x.type === 'in' ? '+' : '−'}${EUR(num(x.amount))}</span></div>`).join('')}</div>` : '<p class="muted">Nessun movimento questo mese.</p>'}
-      </section>
-      <section class="panel">
-        <div class="panel-h"><h2>${ico(secIcon('investments', 'trend'), 18)} Investimenti</h2><button data-go="investments">Apri →</button></div>
-        <div><div class="muted">Valore attuale</div><div class="big">${EUR(val)}</div></div>
-        <div class="kv"><div>Investito<b>${EUR(inv)}</b></div><div>Guadagno / perdita<b class="${sign(pl)}">${EUR(pl)}${inv ? ` (${PCT(pl / inv * 100)})` : ''}</b></div></div>
-        <p class="muted" style="margin:0">${state.investments.items.length} ${state.investments.items.length === 1 ? 'posizione' : 'posizioni'}</p>
-      </section>
-      <section class="panel">
-        <div class="panel-h"><h2>${ico('table', 18)} Progetti</h2></div>
-        <div class="dl">${state.trackers.length ? state.trackers.map(x => `<button data-tr="${x.id}"><span class="muted">${ico(trIcon(x), 18)}</span><span class="nm">${esc(x.name || 'Senza titolo')}</span><span class="r">${x.rows.length} ${x.rows.length === 1 ? 'voce' : 'voci'}</span></button>`).join('')
-          : '<p class="muted">Nessun progetto. Usa il + per crearne uno.</p>'}</div>
-      </section>
-      ${gymPanel()}
+/* ---- la Dashboard ---- */
+function renderDashboard() {
+  const m = $('#main'), t = today(), now = new Date();
+  const editing = ui.dashEdit && DASH().devices[ui.dashEdit] ? ui.dashEdit : (ui.dashEdit = null);
+  const d = dashDev(editing || devId()), W = d ? dashWidgets(d) : [];
+  const h = now.getHours(), saluto = h < 5 ? 'Buonanotte' : h < 13 ? 'Buongiorno' : h < 18 ? 'Buon pomeriggio' : 'Buonasera';
+  const devs = Object.entries(DASH().devices);
+  const head = editing
+    ? `<h1 class="sr-only">Modifica la dashboard</h1><div class="dedit-h" role="region" aria-label="Modifica della dashboard"><span class="dedit-ic">${ico('edit', 20)}</span>
+        <label class="dedit-dev"><small>Stai modificando</small><select class="field flat" data-dev aria-label="Dispositivo da modificare">${devs.map(([id, x]) => `<option value="${id}" ${id === editing ? 'selected' : ''}>${esc(x.name)}${id === devId() ? ' (questo)' : ''}</option>`).join('')}</select></label>
+        <button class="primary" data-done>Fatto</button></div>
+       <p class="sr-only" id="dashLive" aria-live="polite"></p>`
+    : `<div class="head">${hIcon('home')}<h1 class="title">${saluto}${USER ? ', ' + esc(USER.name.split(' ')[0]) : ''}</h1>
+        <button class="icon dedit-btn" data-dedit aria-label="Modifica la dashboard di questo dispositivo" title="Modifica la dashboard">${ico('edit', 20)}</button></div>
+       <div class="greet">${now.toLocaleDateString('it-IT', {weekday: 'long', day: 'numeric', month: 'long'})}${homeSummary(t)}</div>`;
+  const bar = (x, i) => `<div class="dw-bar">
+      <button class="dw-grip" data-grip aria-label="Trascina ${esc(DW[x.id].nm)} per spostarla" title="Trascina">${ico('grip', 18)}</button>
+      <span class="dw-nm">${esc(DW[x.id].nm)}</span>
+      <button class="icon" data-mv="-1" ${i ? '' : 'disabled'} aria-label="Sposta ${esc(DW[x.id].nm)} prima">${ico('up', 17)}</button>
+      <button class="icon" data-mv="1" ${i < W.length - 1 ? '' : 'disabled'} aria-label="Sposta ${esc(DW[x.id].nm)} dopo">${ico('dn', 17)}</button>
+      <button class="icon" data-hide aria-label="Togli ${esc(DW[x.id].nm)} dalla dashboard">${ico('eyeoff', 17)}</button>
+      <span class="dw-sz" role="radiogroup" aria-label="Grandezza di ${esc(DW[x.id].nm)}">${[['s', 'S', 'piccola'], ['m', 'M', 'media'], ['l', 'L', 'grande']].map(([v, l, a]) => `<button role="radio" aria-checked="${x.size === v}" data-sz="${v}" aria-label="${a}">${l}</button>`).join('')}</span>
     </div>`;
-
-  loadNextTrip();
+  m.innerHTML = head + `<div class="dash dgrid${editing ? ' editing' : ''}">
+      ${W.map((x, i) => `<div class="dw ${x.size}" data-w="${x.id}">${editing ? bar(x, i) : ''}<div class="dw-c"${editing ? ' inert' : ''}>${DW[x.id].html(editing)}</div></div>`).join('')}
+      ${editing ? `<button class="dw-add" data-addw>${ico('plus', 20, 2.2)}Aggiungi una scheda</button>` : ''}
+      ${!editing && !W.length ? `<div class="dw l"><section class="panel"><p class="muted" style="margin:0">La dashboard di questo dispositivo è vuota. Tocca la matita per aggiungere le schede.</p></section></div>` : ''}
+    </div>
+    ${editing ? `<div class="dedit-f"><button class="linkbtn" data-copyw>Copia da un altro dispositivo</button><button class="linkbtn" data-resetw>Ripristina il modello «${esc(DEV_KIND[d.kind] || 'computer')}»</button></div>` : ''}`;
+  loadNextTrip(editing);
   loadInsights();
-  m.querySelectorAll('.dash').forEach(d => d.addEventListener('click', e => {
+  const grid = m.querySelector('.dgrid');
+  if (editing) return dashEditWire(m, grid, d, editing);
+  grid.addEventListener('click', e => {
     if (e.target.closest('[data-gymstart]')) { gymStart(); return; }
     if (e.target.closest('[data-newapp]')) { apptSheet(null, today()); return; }
+    const na = e.target.closest('[data-nutadd]'); if (na) { foodSheet(today(), na.dataset.nutadd); return; }
     const ap = e.target.closest('[data-app]'); if (ap) { const ev = state.calendar.events.find(x => x.id === ap.dataset.app); if (ev) apptSheet(ev, ap.dataset.k); return; }
-    const g = e.target.closest('[data-go]'); if (g) { state.view = g.dataset.go; if (g.dataset.go === 'gym') ui.gymSession = false; if (g.dataset.go === 'calendar') ui.calDate = today(); save(); render(); return; }
+    const g = e.target.closest('[data-go]'); if (g) { state.view = g.dataset.go; if (g.hasAttribute('data-shtab')) ui.expTab = 'shared'; if (g.dataset.go === 'gym') ui.gymSession = false; if (g.dataset.go === 'calendar') ui.calDate = today(); save(); render(); return; }
     const tr = e.target.closest('[data-tr]'); if (tr) { state.view = 'tracker'; state.active = tr.dataset.tr; sort = {col: null, dir: 1}; query = ''; save(); render(); return; }
     const hb = e.target.closest('[data-hab]');
-    if (hb) { const x = H.find(y => y.id === hb.dataset.hab); if (x.done[t]) delete x.done[t]; else x.done[t] = true; save(); renderMain(); }
-  }));
+    if (hb) { const H = state.habits.list, x = H.find(y => y.id === hb.dataset.hab); if (x.done[t]) delete x.done[t]; else x.done[t] = true; save(); renderMain(); }
+  });
+  m.querySelector('[data-dedit]').onclick = () => { ui.dashEdit = devId(); renderMain(); m.querySelector('[data-done]')?.focus(); };
+}
+/* in modifica: frecce, grandezza, togli, trascina (anche col dito), catalogo, copia, ripristina */
+function dashEditWire(m, grid, d, id) {
+  const say = s => { const l = $('#dashLive'); if (l) l.textContent = s; };
+  const again = sel => { renderMain(); if (sel) m.querySelector(sel)?.focus(); };
+  m.querySelector('[data-done]').onclick = () => { ui.dashEdit = null; renderMain(); m.querySelector('[data-dedit]')?.focus(); toast(`Dashboard di «${d.name}» salvata.`); };
+  m.querySelector('[data-dev]').onchange = e => { ui.dashEdit = e.target.value; again('[data-dev]'); };
+  grid.addEventListener('click', e => {
+    const box = e.target.closest('.dw'), wid = box?.dataset.w, i = d.w.findIndex(x => x.id === wid);
+    if (e.target.closest('[data-addw]')) return dashCatalog(d);
+    if (!box || i < 0) return;
+    const mv = e.target.closest('[data-mv]');
+    if (mv) {
+      const j = i + +mv.dataset.mv; if (j < 0 || j >= d.w.length) return;
+      [d.w[i], d.w[j]] = [d.w[j], d.w[i]]; save();
+      again(`[data-w="${wid}"] [data-mv="${mv.dataset.mv}"]:not([disabled])`) ; if (!m.contains(document.activeElement) || document.activeElement === document.body) m.querySelector(`[data-w="${wid}"] [data-grip]`)?.focus();
+      say(`${DW[wid].nm}: posizione ${j + 1} di ${d.w.length}.`); return;
+    }
+    const sz = e.target.closest('[data-sz]');
+    if (sz) { d.w[i].size = sz.dataset.sz; save(); again(`[data-w="${wid}"] [data-sz="${sz.dataset.sz}"]`); say(`${DW[wid].nm}: ${sz.getAttribute('aria-label')}.`); return; }
+    if (e.target.closest('[data-hide]')) {
+      const gone = d.w.splice(i, 1)[0]; save(); again('[data-addw]');
+      toast(`«${DW[wid].nm}» tolta dalla dashboard.`, {label: 'Annulla', act: () => { d.w.splice(i, 0, gone); save(); renderMain(); }});
+    }
+  });
+  // trascinare: la scheda segue il dito/mouse, l'ordine si salva quando lasci
+  grid.addEventListener('pointerdown', e => {
+    const g = e.target.closest('[data-grip]'); if (!g || e.button > 0) return;
+    e.preventDefault();
+    const card = g.closest('.dw'); card.classList.add('drag');
+    // vicino ai bordi dello schermo la pagina scorre da sola, così si arriva anche alle schede lontane
+    let sc = grid.parentElement; while (sc && sc !== document.body && !(sc.scrollHeight > sc.clientHeight && /auto|scroll/.test(getComputedStyle(sc).overflowY))) sc = sc.parentElement;
+    const scroller = sc && sc !== document.body ? sc : (document.scrollingElement || document.documentElement);
+    let lastY = e.clientY, lastX = e.clientX, raf = 0;
+    const tick = () => { const H = innerHeight, d = lastY < 90 ? -14 : lastY > H - 90 ? 14 : 0; if (d) { scroller.scrollTop += d; place(lastX, lastY); } raf = requestAnimationFrame(tick); };
+    raf = requestAnimationFrame(tick);
+    const place = (x, y) => {
+      const el = document.elementFromPoint(x, y)?.closest('.dw');
+      if (!el || el === card || !grid.contains(el)) return;
+      const r = el.getBoundingClientRect(), after = y > r.top + r.height / 2 || (x > r.left + r.width / 2 && y > r.top + r.height / 3);
+      grid.insertBefore(card, after ? el.nextSibling : el);
+    };
+    const move = ev => { lastX = ev.clientX; lastY = ev.clientY; place(lastX, lastY); };
+    const up = () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);
+      card.classList.remove('drag');
+      const order = [...grid.querySelectorAll('.dw')].map(x => x.dataset.w);
+      d.w.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)); save(); renderMain();
+      say(`${DW[card.dataset.w].nm}: posizione ${order.indexOf(card.dataset.w) + 1} di ${order.length}.`);
+    };
+    window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+  });
+  m.querySelector('[data-copyw]').onclick = () => {
+    const others = Object.entries(DASH().devices).filter(([k]) => k !== id);
+    if (!others.length) return toast('Non ci sono altri dispositivi da cui copiare.');
+    const sh = openSheet(`<div class="sh-h"><button class="more" data-x aria-label="Chiudi">${ico('x', 22)}</button><b style="flex:1;font-size:17px">Copia la dashboard da…</b></div>
+      <div class="sh-b">${others.map(([k, x]) => `<button class="set-row" data-from="${k}"><span class="muted">${ico(DEV_IC[x.kind] || 'laptop', 20)}</span><span class="nm">${esc(x.name)}<small>${cleanW(x.w).length} schede</small></span></button>`).join('')}</div>`, true);
+    sh.querySelector('[data-x]').onclick = closeSheet;
+    sh.addEventListener('click', e => { const b = e.target.closest('[data-from]'); if (!b) return; const prev = d.w; d.w = cleanW(DASH().devices[b.dataset.from].w); save(); closeSheet(); renderMain();
+      toast('Dashboard copiata.', {label: 'Annulla', act: () => { d.w = prev; save(); renderMain(); }}); });
+  };
+  m.querySelector('[data-resetw]').onclick = () => { const prev = d.w; d.w = dashTpl(d.kind); save(); renderMain();
+    toast('Dashboard riportata al modello.', {label: 'Annulla', act: () => { d.w = prev; save(); renderMain(); }}); };
+}
+function dashCatalog(d) {
+  const hid = dashHidden(), has = id => d.w.some(x => x.id === id);
+  const draw = () => DW_GROUPS.map(g => {
+    const L = Object.entries(DW).filter(([, w]) => w.g === g && (!w.sec || !hid.has(w.sec)));
+    return L.length ? `<div class="dcat-g">${esc(g)}</div><div class="dcat">${L.map(([id, w]) => `<button class="dcat-it" data-cw="${id}" aria-pressed="${has(id)}">
+      <span class="dcat-ic">${ico(w.ic, 20)}</span><span class="dcat-t"><b>${esc(w.nm)}</b><small>${has(id) ? 'aggiunta · tocca per toglierla' : esc(w.d)}</small></span>${has(id) ? ico('check', 18, 2.4) : ico('plus', 18, 2.2)}</button>`).join('')}</div>` : '';
+  }).join('');
+  const sh = openSheet(`<div class="sh-h"><button class="more" data-x aria-label="Chiudi">${ico('x', 22)}</button><b style="flex:1;font-size:17px">Aggiungi una scheda</b></div>
+    <div class="sh-b"><p class="muted" style="margin:0 4px 10px;font-size:13.5px">Per «${esc(d.name)}». Le sezioni nascoste dal menu non compaiono.</p><div data-list>${draw()}</div></div>`, true);
+  sh.querySelector('[data-x]').onclick = closeSheet;
+  sh.addEventListener('click', e => {
+    const b = e.target.closest('[data-cw]'); if (!b) return;
+    const id = b.dataset.cw, i = d.w.findIndex(x => x.id === id);
+    if (i >= 0) d.w.splice(i, 1); else d.w.push({id, size: d.kind === 'phone' ? 'm' : 's'});
+    save(); renderMain(); sh.querySelector('[data-list]').innerHTML = draw(); sh.querySelector(`[data-cw="${id}"]`)?.focus();
+  });
+}
+/* Impostazioni → Dispositivi e dashboard */
+function devicesSheet() {
+  dashDev();
+  const rel = k => { if (!k) return ''; const n = Math.round((Date.parse(today()) - Date.parse(k)) / 864e5); return n <= 0 ? 'oggi' : n === 1 ? 'ieri' : n < 14 ? `${n} giorni fa` : n < 60 ? `${Math.round(n / 7)} settimane fa` : `${Math.round(n / 30)} mesi fa`; };
+  const rows = () => Object.entries(DASH().devices).sort((a, b) => (b[0] === devId()) - (a[0] === devId()) || (b[1].seen || '').localeCompare(a[1].seen || '')).map(([id, x]) => `<div class="dev-row${id === devId() ? ' me' : ''}">
+      <span class="muted">${ico(DEV_IC[x.kind] || 'laptop', 22)}</span>
+      <button class="dev-nm" data-ren="${id}" aria-label="Rinomina ${esc(x.name)}"><b>${esc(x.name)}</b><small>${id === devId() ? 'questo · ' : ''}${esc(DEV_KIND[x.kind] || '')} · ${cleanW(x.w).length} schede${x.seen ? ' · ' + rel(x.seen) : ''}</small></button>
+      <button class="icon" data-edw="${id}" aria-label="Modifica la dashboard di ${esc(x.name)}" title="Modifica la dashboard">${ico('edit', 19)}</button>
+      ${id === devId() ? '<span style="width:40px"></span>' : `<button class="icon" data-delw="${id}" aria-label="Togli ${esc(x.name)}" title="Togli">${ico('trash', 18)}</button>`}
+    </div>`).join('');
+  const sh = openSheet(`<div class="sh-h"><button class="more" data-x aria-label="Chiudi">${ico('x', 22)}</button><b style="flex:1;font-size:17px">Dispositivi e dashboard</b></div>
+    <div class="sh-b"><div data-rows>${rows()}</div>
+    <p class="muted" style="margin:14px 4px 0;font-size:13px;line-height:1.5">Ogni dispositivo ha la sua dashboard. Uno nuovo parte dal modello del suo tipo (telefono, tablet, computer, hub). Da qui puoi sistemare anche quella di un altro dispositivo, per esempio il tablet in cucina dal PC. Tocca un nome per cambiarlo.</p></div>`, true);
+  sh.querySelector('[data-x]').onclick = closeSheet;
+  sh.addEventListener('click', e => {
+    const ed = e.target.closest('[data-edw]'); if (ed) { closeSheet(); state.view = 'home'; ui.dashEdit = ed.dataset.edw; save(); render(); return; }
+    const rn = e.target.closest('[data-ren]');
+    if (rn) {
+      const x = DASH().devices[rn.dataset.ren];
+      rn.outerHTML = `<form class="dev-nm" data-renf="${rn.dataset.ren}"><input class="field" value="${esc(x.name)}" maxlength="40" aria-label="Nome del dispositivo" required></form>`;
+      const f = sh.querySelector(`[data-renf="${rn.dataset.ren}"]`), inp = f.querySelector('input'); inp.focus(); inp.select();
+      let fin = false;
+      const done = () => { if (fin) return; fin = true; const v = inp.value.trim().slice(0, 40); if (v) { x.name = v; save(); } sh.querySelector('[data-rows]').innerHTML = rows(); sh.querySelector(`[data-ren="${f.dataset.renf}"]`)?.focus(); };
+      f.onsubmit = ev => { ev.preventDefault(); done(); }; inp.onblur = () => f.isConnected && done();
+      return;
+    }
+    const del = e.target.closest('[data-delw]');
+    if (del) { const k = del.dataset.delw, x = DASH().devices[k]; delete DASH().devices[k]; save(); sh.querySelector('[data-rows]').innerHTML = rows();
+      toast(`«${x.name}» tolto: se lo riapri, riparte dal modello.`, {label: 'Annulla', act: () => { DASH().devices[k] = x; save(); if (sh.isConnected) sh.querySelector('[data-rows]').innerHTML = rows(); }}); }
+  });
 }
 /* «· 2 impegni e 1 cosa da fare» sotto il saluto */
 function homeSummary(t) {
@@ -2798,6 +3068,7 @@ function settingsSheet() {
     <div class="sh-b">
       <button class="set-row" data-s="look"><span class="muted">${ico('sun', 20)}</span><span class="nm">Aspetto<small>${{auto: 'Automatico', light: 'Chiaro', dark: 'Scuro', warm: 'Luce calda'}[LOOK.get().theme]}${LOOK.get().night ? ' · luce calda la sera' : ''}</small></span>${ico('chev', 18)}</button>
       <button class="set-row" data-s="cur"><span class="muted">${ico('wallet', 20)}</span><span class="nm">Valuta<small>${esc(curName(CUR()))} · ${esc(EUR(1234.56))}</small></span>${ico('chev', 18)}</button>
+      <button class="set-row" data-s="devs"><span class="muted">${ico(DEV_IC[devKind()] || 'laptop', 20)}</span><span class="nm">Dispositivi e dashboard<small>${esc(dashDev()?.name || '')} · cosa vedere su ogni dispositivo</small></span>${ico('chev', 18)}</button>
       <button class="set-row" data-s="menu"><span class="muted">${ico('grip', 20)}</span><span class="nm">Personalizza menu<small>Ordine delle sezioni e quelle da nascondere</small></span>${ico('chev', 18)}</button>
       ${USER ? `<button class="set-row" data-s="profile"><span class="muted">${ico('user', 20)}</span><span class="nm">Profilo<small>Nome, password, sicurezza, sessioni</small></span>${ico('chev', 18)}</button>` : ''}
       <button class="set-row" data-s="exp"><span class="muted">${ico('down', 20)}</span><span class="nm">Esporta backup<small>Scarica tutti i tuoi dati in un file</small></span></button>
@@ -2827,6 +3098,7 @@ function settingsSheet() {
     if (k === 'menu') menuSheet();
     else if (k === 'look') lookSheet();
     else if (k === 'cur') currencySheet();
+    else if (k === 'devs') devicesSheet();
     else if (k === 'help') instructionsSheet();
     else if (k === 'contact') contactAddrSheet();
     else if (k === 'legal') legalSheet();
@@ -2869,18 +3141,18 @@ function currencySheet() {
 }
 
 /* ---------- PROSSIMO VIAGGIO (Home) ---------- */
-function loadNextTrip() {
+function loadNextTrip(editing) {
   const t = (state.trips || []).filter(x => tripWhen(x).n >= 0).sort((a, b) => a.start.localeCompare(b.start))[0];
-  const dash = m => document.querySelector('#main .dash-rest');
-  if (!t || !dash()) return;
+  const el = document.querySelector('#main #tripW');
+  if (!el) return;
+  if (!t) { if (editing) { el.hidden = false; el.innerHTML = `<div class="panel-h"><h2>${ico(secIcon('trips', 'plane'), 18)} Prossimo viaggio</h2></div><p class="muted" style="margin:0">Compare quando hai un viaggio in programma.</p>`; } return; }
   const w = tripWhen(t), done = t.checklist.filter(c => c.done).length;
-  const el = document.createElement('section'); el.className = 'panel'; el.style.cursor = 'pointer';
+  el.hidden = false; el.style.cursor = 'pointer';
   el.innerHTML = `<div class="panel-h"><h2>${ico(secIcon('trips', 'plane'), 18)} Prossimo viaggio</h2><button>Apri →</button></div>
     <div><div class="big" style="font-size:22px">${esc(t.name || t.place.name)}</div><div class="muted"><span class="inl">${ico('pin', 14)}</span> ${esc(t.place.name)} · ${fmtRange(t)}</div></div>
     <span class="chipw ${w.cls}">${esc(w.label)}</span><div class="wmini" id="dtw"></div>
     ${t.checklist.length ? `<div class="muted" style="font-size:13px"><span class="inl">${ico('bag', 14)}</span> ${done}/${t.checklist.length} pronte</div>` : ''}`;
-  el.onclick = () => { state.view = 'trips'; ui.tripId = t.id; render(); };
-  dash().prepend(el);
+  el.onclick = () => { if (!editing) { state.view = 'trips'; ui.tripId = t.id; render(); } };
   if (w.n <= 15) weatherFor(t).then(wd => { const x = $('#dtw'); if (x && wd.days.length) x.innerHTML = wd.days.slice(0, 5).map(d => `<span>${d.icon} <b>${tT(d.max)}</b> ${tT(d.min)}</span>`).join(''); }).catch(() => {});
 }
 
@@ -4084,7 +4356,7 @@ function apptSheet(ev, k) {
   sh.querySelector('#apDel')?.addEventListener('click', () => { closeSheet(); deleteEvent(ev); });
   if (isNew && !matchMedia('(max-width:760px)').matches) sh.querySelector('#apT').focus();
 }
-function calPanel() {
+function calPanel(noTodo) {
   const t = today(), occ = evOcc(t, iso(addDays(new Date(), 14)));
   const tod = occ.filter(o => o.k === t), next = occ.filter(o => o.k > t && (!o.n || o.n === 1)).slice(0, 3);
   const line = o => `<button data-app="${o.ev.id}" data-k="${o.k}" ${swipeAttrs('app', o.ev.id, o.k)}><span class="dot t-app tt" style="border:0">${ico('clock', 13, 2)}</span><span class="nm">${esc(o.ev.title)}</span>
@@ -4092,8 +4364,8 @@ function calPanel() {
   return `<section class="panel"><div class="panel-h"><h2>${ico(secIcon('calendar', 'cal'), 18)} Oggi</h2><button data-go="calendar">Calendario →</button></div>
     <div class="dl">${tod.length ? tod.map(line).join('') : '<p class="muted" style="margin:0">Nessun appuntamento oggi.</p>'}</div>
     ${next.length ? `<div class="muted" style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.05em">Prossimi</div><div class="dl">${next.map(line).join('')}</div>` : ''}
-    <div class="muted" style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;display:flex;justify-content:space-between"><span>Da fare</span><span>${(() => { const L = todosFor(t); return L.length ? L.filter(x => x.done).length + '/' + L.length : ''; })()}</span></div>
-    <div>${todosFor(t).map(x => calRow({t: 'todo', title: x.text, done: x.done, todo: x.id, sub: !x.done && x.date < t ? 'rimandata' : ''})).join('')}${todoForm(t)}</div>
+    ${noTodo ? '' : `<div class="muted" style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;display:flex;justify-content:space-between"><span>Da fare</span><span>${(() => { const L = todosFor(t); return L.length ? L.filter(x => x.done).length + '/' + L.length : ''; })()}</span></div>
+    <div>${todosFor(t).map(x => calRow({t: 'todo', title: x.text, done: x.done, todo: x.id, sub: !x.done && x.date < t ? 'rimandata' : ''})).join('')}${todoForm(t)}</div>`}
     <div class="row-btns"><button class="ghost" data-newapp>${ico('plus', 16, 2.2)}Appuntamento</button>
       <button class="ghost" data-go="journal">${ico('journal', 16)}${state.journal.entries[t]?.text ? 'Diario di oggi ✓' : 'Scrivi nel diario'}</button></div></section>`;
 }

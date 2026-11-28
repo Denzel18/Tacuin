@@ -1,0 +1,55 @@
+/* Dashboard per dispositivo: griglia a 6 colonne; S = un terzo, M = metà, L = tutta la riga */
+.dgrid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:14px;align-items:stretch}
+.dw{grid-column:span 3;min-width:0;display:flex;flex-direction:column}
+.dw.s{grid-column:span 2}
+.dw.l{grid-column:1/-1}
+.dw-c{flex:1;display:flex;flex-direction:column;min-width:0}
+.dw-c>.panel{flex:1;margin:0}
+.dgrid:not(.editing) .dw:has(>.dw-c>section[hidden]){display:none}
+@media (max-width:1100px){.dw.s{grid-column:span 3}}
+@media (max-width:700px){
+  .dgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .dw,.dw.l{grid-column:1/-1}
+  .dw.s{grid-column:span 1}
+  /* le piccole sul telefono: solo il riassunto */
+  .dw.s .dl,.dw.s .bars,.dw.s .kv,.dw.s .row-btns,.dw.s .ins-grid,.dw.s .tdadd,.dw.s .wmini,.dw.s .panel-h button{display:none}
+  .dw.s .panel-h h2{font-size:14px}
+  .dw.s .big{font-size:22px}
+}
+.dedit-btn{margin-left:auto}
+/* modifica */
+.dedit-h{display:flex;align-items:center;gap:12px;margin:0 0 16px;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:var(--card);position:sticky;top:8px;z-index:5}
+.dedit-ic{color:var(--accent-t);display:inline-flex}
+.dedit-dev{flex:1;display:flex;flex-direction:column;min-width:0}
+.dedit-dev small{font-size:12px;color:var(--muted)}
+.dedit-dev select{font-weight:600;padding-left:0;max-width:100%}
+.dgrid.editing .dw{border:1.5px dashed var(--accent);border-radius:16px;padding:6px;background:color-mix(in srgb,var(--accent) 4%,transparent)}
+.dgrid.editing .dw-c{opacity:.78;pointer-events:none;max-height:340px;overflow:hidden;border-radius:12px}
+.dgrid.editing .dw.drag{opacity:.55;outline:2px solid var(--accent)}
+.dw-bar{display:flex;align-items:center;gap:2px;flex-wrap:wrap;padding:2px 2px 8px}
+.dw-bar .icon{width:36px;height:36px}
+.dw-grip{cursor:grab;touch-action:none;width:36px;height:36px;display:grid;place-items:center;border:0;background:none;color:var(--muted);border-radius:8px}
+.dw-grip:active{cursor:grabbing}
+.dw-nm{flex:1;font-weight:600;font-size:14.5px;min-width:80px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dw-sz{display:inline-flex;border:1px solid var(--line);border-radius:99px;overflow:hidden;margin-left:4px}
+.dw-sz button{border:0;background:none;padding:6px 11px;font-size:13px;font-weight:600;color:var(--muted);min-height:32px}
+.dw-sz button[aria-checked=true]{background:var(--text);color:var(--bg)}
+.dw-add{grid-column:1/-1;border:1.5px dashed var(--line);border-radius:16px;background:none;padding:18px;display:flex;align-items:center;justify-content:center;gap:8px;font:inherit;font-weight:600;color:var(--muted);cursor:pointer}
+.dw-add:hover{border-color:var(--accent);color:var(--accent-t)}
+.dedit-f{display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-top:14px}
+/* catalogo */
+.dcat-g{font-size:12px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);margin:12px 4px 6px}
+.dcat{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px}
+.dcat-it{display:flex;align-items:center;gap:10px;text-align:left;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:10px 12px;font:inherit;color:inherit;cursor:pointer;min-height:56px}
+.dcat-it[aria-pressed=true]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 7%,var(--card))}
+.dcat-it[aria-pressed=true]>svg:last-child{color:var(--accent-t)}
+.dcat-ic{color:var(--muted);display:inline-flex}
+.dcat-t{flex:1;display:flex;flex-direction:column;min-width:0}
+.dcat-t small{color:var(--muted);font-size:12.5px}
+/* dispositivi */
+.dev-row{display:flex;align-items:center;gap:10px;padding:8px 4px;border-bottom:1px solid var(--line)}
+.dev-row.me{background:color-mix(in srgb,var(--accent) 6%,transparent);border-radius:10px}
+.dev-nm{flex:1;display:flex;flex-direction:column;text-align:left;background:none;border:0;font:inherit;color:inherit;padding:4px 0;cursor:pointer;min-width:0}
+.dev-nm small{color:var(--muted);font-size:12.5px}
+.dev-nm .field{width:100%}
+@media (prefers-reduced-motion:no-preference){.dgrid.editing .dw{transition:transform .15s}}
