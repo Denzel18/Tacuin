@@ -267,6 +267,12 @@ Ogni dispositivo (telefono, tablet, PC, hub) ha la sua Home. Tocca la **matita**
 
 La disposizione sta nel tuo account, non nel browser: in **Impostazioni → Dispositivi e dashboard** vedi tutti i dispositivi, li rinomini e con la matita sistemi la dashboard di uno qualunque (per esempio quella del tablet in cucina, dal PC). Un dispositivo nuovo parte dal modello del suo tipo. Le sezioni nascoste da «Personalizza menu» non compaiono.
 
+## Lista della spesa (🛒) e timer (⏱)
+
+**Lista della spesa**: come una lista di cose da fare. Scrivi una o più cose («latte, uova e 2 kg di mele»), anche a voce con il microfono; si raggruppano da sole per reparto e le spunti quando le prendi («Presi» in fondo, poi «Svuota i presi»). Con la matita la rinomini e la **condividi** con altre persone che usano Tacuìn, cercandole per nome utente (@nome): vedono solo quella lista, la modificano con te e la pagina si aggiorna da sola. Puoi avere più liste. All'assistente: «aggiungi latte e uova alla spesa», «cosa devo comprare?», «ho preso il pane». Le liste stanno sul server, in una tabella a parte: le vedono solo i loro membri.
+
+**Timer**: dalla scheda Timer della dashboard (1, 3, 5, 10… minuti, oppure «pasta 8 min») o dall'assistente («timer pasta 8 minuti», «avvisami tra 20 minuti»). Suona sul dispositivo dove l'hai avviato, con notifica se la pagina è in secondo piano; smette da solo dopo 2 minuti.
+
 ## Valuta
 
 In **Impostazioni → Valuta** ognuno sceglie la sua moneta (predefinita: euro). Cambia come si vedono gli importi in tutta l'app, nelle risposte dell'assistente, nelle email e nelle notifiche; vale per l'account, su tutti i dispositivi. **Non converte** gli importi già registrati: 6,00 € diventano 6,00 USD. Fanno eccezione i prezzi di borsa presi dall'ISIN, che arrivano già convertiti nella valuta scelta. Nella tabella Spese gli importi hanno sempre i decimali e il simbolo; quando ne tocchi uno per modificarlo scrivi solo il numero. L'assistente capisce anche «12$», «12 usd», «€12».

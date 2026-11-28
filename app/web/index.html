@@ -115,7 +115,7 @@ const ICON = {text:'Aa', number:'#', date:'◷', checkbox:'☑', select:'▾'};
 const MESI = ['Gennaio','Febbraio','Marzo','Aprile','Maggio','Giugno','Luglio','Agosto','Settembre','Ottobre','Novembre','Dicembre'];
 const GG = ['D','L','M','M','G','V','S'];
 const INV_TYPES = ['Azioni','ETF','Obbligazioni','Fondi','Crypto','Conto deposito','Liquidità','Altro'];
-const SECTIONS = [['home','home','Home'],['calendar','cal','Calendario'],['chat','chat','Assistente'],['habits','habit','Abitudini'],['journal','journal','Diario'],['expenses','wallet','Spese'],['investments','trend','Investimenti'],['trips','plane','Viaggi'],['gym','gym','Palestra'],['nutrition','food','Alimentazione']];
+const SECTIONS = [['home','home','Home'],['calendar','cal','Calendario'],['chat','chat','Assistente'],['habits','habit','Abitudini'],['journal','journal','Diario'],['expenses','wallet','Spese'],['investments','trend','Investimenti'],['trips','plane','Viaggi'],['gym','gym','Palestra'],['nutrition','food','Alimentazione'],['shopping','cart','Lista della spesa']];
 
 const $ = s => document.querySelector(s);
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -192,7 +192,7 @@ const IC = {
   timer: '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 13.5V9.5M9.5 2.5h5M12 2.5v3.5M18.5 6.5l1.5-1.5"/>',
   chart: '<path d="M4 20h16M7 16v-5M12 16V7M17 16v-8"/>',
   edit: '<path d="M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17z"/>',
-  up: '<path d="M12 19V5M6 11l6-6 6 6"/>', dn: '<path d="M12 5v14M6 13l6 6 6-6"/>',
+  up: '<path d="M12 19V5M6 11l6-6 6 6"/>', mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>', dn: '<path d="M12 5v14M6 13l6 6 6-6"/>',
   tablet: '<rect x="4" y="2.5" width="16" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
   hub: '<rect x="2.5" y="4" width="19" height="12.5" rx="2"/><path d="M8 20.5h8M12 16.5v4"/>',
   trash: '<path d="M4 7h16M9.5 7V4.5h5V7M6 7l1 13.5h10L18 7"/>',
@@ -419,7 +419,7 @@ const cur = () => state.trackers.find(t => t.id === state.active) || state.track
 
 /* ---------- navigazione ---------- */
 /* ---------- dove sei: indirizzo della pagina e ultima posizione ---------- */
-var VIEW_SLUG = {home: 'home', calendar: 'calendario', journal: 'diario', trash: 'cestino', chat: 'assistente', receipt: 'scontrino', habits: 'abitudini', expenses: 'spese', investments: 'investimenti', trips: 'viaggi', gym: 'palestra', nutrition: 'alimentazione', profile: 'profilo', users: 'utenti', audit: 'registro'};
+var VIEW_SLUG = {home: 'home', calendar: 'calendario', journal: 'diario', trash: 'cestino', chat: 'assistente', receipt: 'scontrino', habits: 'abitudini', expenses: 'spese', investments: 'investimenti', trips: 'viaggi', gym: 'palestra', nutrition: 'alimentazione', shopping: 'spesa', profile: 'profilo', users: 'utenti', audit: 'registro'};
 var EXTRA_VIEWS = {trash: ['trash', 'Cestino'], receipt: ['receipt', 'Scansiona scontrino'], profile: ['user', 'Profilo'], users: ['shield', 'Utenti'], audit: ['list', 'Registro attività']};
 function locationHash() {
   if (state.view === 'trips' && ui.tripId && (state.trips || []).some(t => t.id === ui.tripId)) return '#/viaggi/' + ui.tripId;
@@ -436,7 +436,7 @@ function applyLocation(h) {
   const slug = parts[0];
   if (slug === 'tracker' && state.trackers.some(t => t.id === parts[1])) { state.view = 'tracker'; state.active = parts[1]; return true; }
   const v = Object.keys(VIEW_SLUG).find(k => VIEW_SLUG[k] === slug);
-  if (!v || ((v === 'users' || v === 'audit') && !isAdmin()) || ((v === 'profile' || v === 'chat' || v === 'trips') && !USER) || (v === 'receipt' && !FEATURES.vision)) return false;
+  if (!v || ((v === 'users' || v === 'audit') && !isAdmin()) || ((v === 'profile' || v === 'chat' || v === 'trips' || v === 'shopping') && !USER) || (v === 'receipt' && !FEATURES.vision)) return false;
   state.view = v;
   if (v === 'trips') ui.tripId = parts[1] || null;
   if (v === 'expenses') ui.expTab = parts[1] === 'condivise' ? 'shared' : 'personal';
@@ -523,7 +523,7 @@ function navCue() {
 function menuSections() {
   const def = SECTIONS.map(x => x[0]), ord = (state.menu?.order || []).filter(v => def.includes(v));
   def.forEach((v, i) => { if (!ord.includes(v)) ord.splice(Math.min(i, ord.length), 0, v); });
-  return ord.map(v => SECTIONS.find(x => x[0] === v)).filter(([v]) => v !== 'chat' && (v !== 'trips' || USER));
+  return ord.map(v => SECTIONS.find(x => x[0] === v)).filter(([v]) => v !== 'chat' && ((v !== 'trips' && v !== 'shopping') || USER));
 }
 const projAll = () => { if (ui.showAllProj != null) return ui.showAllProj; try { return localStorage.getItem('tracker-proj-all') === '1'; } catch (e) { return false; } };
 function navProjects() {
@@ -592,6 +592,7 @@ function renderMain() {
   else if (state.view === 'investments') renderInvestments();
   else if (state.view === 'gym') renderGym();
   else if (state.view === 'nutrition') renderNutrition();
+  else if (state.view === 'shopping' && USER) renderShopping();
   else if (state.view === 'calendar') renderCalendar();
   else if (state.view === 'journal') renderJournal();
   else if (state.view === 'trash') renderTrash();
@@ -605,6 +606,225 @@ function sharedKv() {
   const v = Object.values(balances()).reduce((a, x) => a + x, 0);
   return `<div>Condivise<b class="${sign(v)}">${Math.abs(v) < 0.005 ? 'Tutti pari' : (v > 0 ? 'Ti devono ' + EUR(v) : 'Devi ' + EUR(-v))}</b></div>`;
 }
+/* ---------- VOCE (riconoscimento del browser, nessun servizio esterno di Tacuìn) ---------- */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+/* ascolta una frase: onPart(testo provvisorio), onDone(testo finale | '' se niente) */
+function listenOnce(onPart, onDone) {
+  if (!SR) { onDone(''); return null; }
+  const r = new SR(); let fin = '', ended = false;
+  r.lang = 'it-IT'; r.interimResults = true; r.maxAlternatives = 1; r.continuous = false;
+  r.onresult = e => { let t = ''; for (const x of e.results) t += x[0].transcript; fin = t; onPart && onPart(t); };
+  const end = () => { if (ended) return; ended = true; onDone(fin.trim()); };
+  r.onerror = e => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') toast('Il browser non può usare il microfono: controlla i permessi.'); end(); };
+  r.onend = end;
+  try { r.start(); } catch (e) { end(); }
+  return r;
+}
+const micBtn = (attr, label) => SR ? `<button type="button" class="icon mic" ${attr} aria-label="${esc(label)}" title="${esc(label)}">${ico('mic', 20)}</button>` : '';
+
+/* ---------- LISTA DELLA SPESA (condivisa: sta sul server, non nei tuoi dati) ---------- */
+let LISTS_D = null, listsBusy = null, listsRev = '';
+const listCur = () => (LISTS_D || []).find(x => x.id === ui.listId) || (LISTS_D || []).find(x => /spesa/i.test(x.name)) || (LISTS_D || [])[0];
+function listsLoad() {
+  if (listsBusy) return listsBusy;
+  return (listsBusy = api('api/lists').then(j => { listsSet(j); return LISTS_D; }).catch(e => { if (LISTS_D == null) LISTS_D = []; throw e; }).finally(() => { listsBusy = null; }));
+}
+function listsSet(j) {
+  LISTS_D = j.lists || [];
+  if (j.list && LISTS_D.some(x => x.id === j.list)) ui.listId = j.list;
+  listsRev = LISTS_D.map(x => x.id + ':' + x.rev).join(',');
+}
+async function listsOp(body, quiet) {
+  try { const j = await api('api/lists', body); listsSet(j); if (j.toast && !quiet) toast(j.toast); listsRedraw(); return j; }
+  catch (e) { toast(e.message); listsLoad().then(listsRedraw).catch(() => {}); }
+}
+function listsRedraw() {
+  if (state.view === 'shopping') { const f = document.activeElement; const keep = f && f.id === 'liAdd' ? f.value : null; renderMain(); if (keep != null) { const i = $('#liAdd'); if (i) { i.value = keep; i.focus(); } } }
+  else if (state.view === 'home') { const w = $('#listW'); if (w) w.outerHTML = listPanel(); }
+  if (typeof hubRedraw === 'function') hubRedraw();
+}
+/* aggiornamento da chi condivide la lista: ogni 15 s mentre la guardi */
+setInterval(() => {
+  if (!USER || document.hidden || !(state.view === 'shopping' || $('#listW') || document.body.classList.contains('hub-on'))) return;
+  if (document.activeElement?.closest?.('#main form, .hub-sheet')) return;
+  const before = listsRev; listsLoad().then(() => { if (listsRev !== before) listsRedraw(); }).catch(() => {});
+}, 15000);
+const initials = n => String(n || '?').split(/\s+/).map(w => w[0] || '').join('').slice(0, 2).toUpperCase();
+function listItemsHTML(L, opts = {}) {
+  const todo = L.items.filter(i => !i.done), done = L.items.filter(i => i.done), many = L.members.length > 1;
+  const row = i => `<div class="li-it${i.done ? ' done' : ''}"><button class="li-ck" role="checkbox" aria-checked="${!!i.done}" data-lck="${i.id}" aria-label="${esc(i.text)}${i.done ? ', presa' : ''}">${i.done ? ico('check', 16, 2.6) : ''}</button>
+      <span class="li-tx">${esc(i.text)}</span>${many && !opts.compact ? `<span class="li-by" title="Aggiunta da ${esc(i.by)}" aria-label="aggiunta da ${esc(i.by)}">${esc(initials(i.by))}</span>` : ''}
+      ${opts.compact ? '' : `<button class="icon li-del" data-ldel="${i.id}" aria-label="Togli ${esc(i.text)}">${ico('trash', 16)}</button>`}</div>`;
+  if (opts.compact) return todo.slice(0, opts.compact).map(row).join('') + (todo.length > opts.compact ? `<p class="muted" style="margin:6px 0 0;font-size:13px">e altre ${todo.length - opts.compact}</p>` : '');
+  const order = L.aisles || [], by = {};
+  todo.forEach(i => (by[i.aisle] = by[i.aisle] || []).push(i));
+  return (todo.length ? order.filter(a => by[a]).map(a => `<div class="li-g">${esc(a)}</div>${by[a].map(row).join('')}`).join('')
+      : `<p class="muted li-empty">Niente da comprare. Aggiungi qui sopra, oppure scrivi all'assistente «aggiungi latte e uova alla spesa».</p>`)
+    + (done.length ? `<details class="li-done"${opts.openDone ? ' open' : ''}><summary>Presi · ${done.length}</summary>${done.map(row).join('')}<button class="linkbtn" data-lclear>Svuota i presi</button></details>` : '');
+}
+function renderShopping() {
+  const m = $('#main');
+  if (LISTS_D == null) {
+    m.innerHTML = `<div class="head">${hIcon('cart')}<h1 class="title">Lista della spesa</h1></div><p class="muted">Carico la lista…</p>`;
+    listsLoad().then(() => state.view === 'shopping' && renderMain()).catch(e => { m.querySelector('p').textContent = e.message; });
+    return;
+  }
+  const L = listCur();
+  if (!L) { m.innerHTML = `<div class="head">${hIcon('cart')}<h1 class="title">Lista della spesa</h1></div><p class="muted">Nessuna lista.</p>`; return; }
+  ui.listId = L.id;
+  const others = L.members.filter(x => x.id !== USER.id), todo = L.items.filter(i => !i.done).length;
+  m.innerHTML = `<div class="head">${hIcon('cart')}<h1 class="title">${esc(L.name)}</h1>
+      <button class="icon dedit-btn" data-lman aria-label="Modifica la lista: nome e persone" title="Nome e persone">${ico('edit', 20)}</button></div>
+    <div class="greet">${others.length ? 'con ' + esc(others.map(x => x.name.split(' ')[0]).join(', ')) : 'solo tu'} · ${todo} da prendere</div>
+    ${LISTS_D.length > 1 ? `<div class="tabs li-tabs">${LISTS_D.map(x => `<button data-lsel="${x.id}" class="${x.id === L.id ? 'on' : ''}">${esc(x.name)}</button>`).join('')}</div>` : ''}
+    <form class="li-add" id="liAddF"><span class="muted">${ico('plus', 20, 2.2)}</span><input id="liAdd" class="field flat" maxlength="200" autocomplete="off" enterkeyhint="done"
+      placeholder="Aggiungi, es. 2 kg di mele (anche più cose: latte, uova)" aria-label="Aggiungi alla lista">${micBtn('data-lmic', 'Detta cosa aggiungere')}</form>
+    <div class="li-list" id="liList">${listItemsHTML(L)}</div>
+    <div class="row-btns" style="margin-top:18px"><button class="ghost" data-lnew>${ico('plus', 16, 2.2)}Nuova lista</button></div>`;
+  const f = m.querySelector('#liAddF'), inp = m.querySelector('#liAdd');
+  f.onsubmit = e => { e.preventDefault(); const v = inp.value.trim(); if (!v) return; inp.value = ''; listsOp({op: 'add', list: L.id, text: v, split: true}); };
+  m.querySelector('[data-lmic]')?.addEventListener('click', e => {
+    const b = e.currentTarget; b.classList.add('on'); inp.placeholder = 'Ti ascolto…';
+    listenOnce(t => { inp.value = t; }, t => { b.classList.remove('on'); inp.placeholder = 'Aggiungi, es. 2 kg di mele'; if (t) { inp.value = ''; listsOp({op: 'add', list: L.id, text: t.replace(/^(aggiungi|metti)\s+/i, ''), split: true}); } });
+  });
+  m.onclick = e => {
+    const s = e.target.closest('[data-lsel]'); if (s) { ui.listId = s.dataset.lsel; renderMain(); return; }
+    if (e.target.closest('[data-lman]')) return listManage(L);
+    if (e.target.closest('[data-lnew]')) return listsOp({op: 'create', name: 'Nuova lista'}).then(j => j && listManage(listCur(), true));
+    listItemClick(e, L);
+  };
+}
+function listItemClick(e, L) {
+  const ck = e.target.closest('[data-lck]');
+  if (ck) { const it = L.items.find(i => i.id === ck.dataset.lck); if (it) { it.done = !it.done; listsRedraw(); listsOp({op: 'toggle', list: L.id, item: it.id}, true); } return true; }
+  const dl = e.target.closest('[data-ldel]');
+  if (dl) { const it = L.items.find(i => i.id === dl.dataset.ldel); listsOp({op: 'del', list: L.id, item: dl.dataset.ldel}, true).then(() => it && toast(`«${it.text}» tolta.`, {label: 'Annulla', act: () => listsOp({op: 'add', list: L.id, text: it.text})})); return true; }
+  if (e.target.closest('[data-lclear]')) { listsOp({op: 'clear', list: L.id}); return true; }
+  return false;
+}
+/* matita della lista: nome, persone, esci o elimina */
+function listManage(L, fresh) {
+  if (!L) return;
+  const draw = () => {
+    const X = (LISTS_D || []).find(x => x.id === L.id); if (!X) { closeSheet(); return ''; }
+    return `<label class="xs-f">Nome<input id="lmName" value="${esc(X.name)}" maxlength="80"></label>
+      <div class="li-g" style="margin-top:16px">Persone</div>
+      ${X.members.map(p => `<div class="dev-row"><span class="av-s">${esc(initials(p.name))}</span><span class="dev-nm" style="cursor:default"><b>${esc(p.name)}${p.id === USER.id ? ' (tu)' : ''}</b><small>${p.handle ? '@' + esc(p.handle) : ''}</small></span>
+        ${X.own && p.id !== USER.id ? `<button class="icon" data-lrm="${p.id}" aria-label="Togli ${esc(p.name)} dalla lista">${ico('x', 18)}</button>` : ''}</div>`).join('')}
+      <form id="lmInv" class="li-add" style="margin-top:10px"><span class="muted">@</span><input id="lmHandle" class="field flat" placeholder="nome utente di chi vuoi aggiungere" aria-label="Nome utente da aggiungere" autocomplete="off" autocapitalize="none" spellcheck="false"><button class="ghost" type="submit">Aggiungi</button></form>
+      <div id="lmSug" role="listbox" aria-label="Persone trovate"></div>
+      <p class="muted" style="font-size:13px;line-height:1.5;margin:10px 4px">Chi aggiungi vede questa lista e può aggiungere e spuntare le cose. Non vede nient'altro dei tuoi dati.</p>
+      <div class="row-btns">${X.own ? `<button class="ghost dangerbtn" data-ldelete>Elimina la lista</button>` : `<button class="ghost dangerbtn" data-lleave>Esci dalla lista</button>`}</div>`;
+  };
+  const sh = openSheet(`<div class="sh-h"><button class="more" data-x aria-label="Chiudi">${ico('x', 22)}</button><b style="flex:1;font-size:17px">${fresh ? 'Nuova lista' : 'Lista'}</b></div><div class="sh-b" data-body>${draw()}</div>`, true);
+  const body = sh.querySelector('[data-body]');
+  const wire = () => {
+    const nm = body.querySelector('#lmName');
+    if (nm) nm.onchange = () => { const v = nm.value.trim(); if (v) listsOp({op: 'rename', list: L.id, name: v}, true); };
+    const inv = body.querySelector('#lmInv'), h = body.querySelector('#lmHandle'), sug = body.querySelector('#lmSug');
+    let tm;
+    if (h) h.oninput = () => { clearTimeout(tm); const v = h.value.trim().replace(/^@/, ''); if (v.length < 3) { sug.innerHTML = ''; return; }
+      tm = setTimeout(async () => { try { const j = await api('api/users/search?q=' + encodeURIComponent(v)); sug.innerHTML = j.users.map(u => `<button type="button" class="set-row" role="option" data-hpick="${esc(u.handle)}"><span class="nm">${esc(u.name)}<small>@${esc(u.handle)}</small></span></button>`).join(''); } catch (e) {} }, 250); };
+    if (inv) inv.onsubmit = async e => { e.preventDefault(); const v = h.value.trim().replace(/^@/, ''); if (!v) return; await listsOp({op: 'invite', list: L.id, handle: v}); body.innerHTML = draw(); wire(); };
+  };
+  wire();
+  sh.querySelector('[data-x]').onclick = () => { const nm = body.querySelector('#lmName'); if (nm && nm.value.trim() && nm.value.trim() !== listCur()?.name) listsOp({op: 'rename', list: L.id, name: nm.value.trim()}, true); closeSheet(); };
+  sh.addEventListener('click', async e => {
+    const hp = e.target.closest('[data-hpick]'); if (hp) { body.querySelector('#lmHandle').value = hp.dataset.hpick; body.querySelector('#lmSug').innerHTML = ''; body.querySelector('#lmInv').requestSubmit(); return; }
+    const rm = e.target.closest('[data-lrm]'); if (rm) { await listsOp({op: 'remove', list: L.id, user: rm.dataset.lrm}, true); body.innerHTML = draw(); wire(); return; }
+    if (e.target.closest('[data-lleave]')) { await listsOp({op: 'leave', list: L.id}, true); closeSheet(); ui.listId = null; listsRedraw(); toast('Sei uscito dalla lista.'); return; }
+    if (e.target.closest('[data-ldelete]')) {
+      if (!e.target.closest('[data-ldelete]').dataset.sure) { const b = e.target.closest('[data-ldelete]'); b.dataset.sure = '1'; b.textContent = 'Tocca di nuovo per eliminarla per tutti'; return; }
+      await listsOp({op: 'delete', list: L.id}, true); closeSheet(); ui.listId = null; listsRedraw(); toast('Lista eliminata.');
+    }
+  });
+}
+/* scheda della dashboard */
+function listPanel() {
+  if (LISTS_D == null) { listsLoad().then(() => { const w = $('#listW'); if (w) w.outerHTML = listPanel(); }).catch(() => {}); }
+  const L = listCur(), todo = L ? L.items.filter(i => !i.done).length : 0;
+  return `<section class="panel" id="listW">
+    <div class="panel-h"><h2>${ico('cart', 18)} ${esc(L ? L.name : 'Lista della spesa')}${L ? ` <span class="muted" style="font-weight:500">· ${todo}</span>` : ''}</h2><button data-go="shopping">Apri →</button></div>
+    ${L ? `<div class="li-list compact" data-lw="${L.id}">${listItemsHTML(L, {compact: 6})}</div>
+      <form class="li-add tdadd-l" data-lwadd="${L.id}"><span class="muted">${ico('plus', 18, 2.2)}</span><input class="field flat" maxlength="200" placeholder="Aggiungi alla lista…" aria-label="Aggiungi alla lista" enterkeyhint="done"></form>`
+      : `<p class="muted" style="margin:0">${LISTS_D == null ? 'Carico…' : 'Nessuna lista.'}</p>`}
+  </section>`;
+}
+document.addEventListener('submit', e => {
+  const f = e.target.closest('[data-lwadd]'); if (!f) return;
+  e.preventDefault(); const inp = f.querySelector('input'), v = inp.value.trim(); if (!v) return;
+  inp.value = ''; listsOp({op: 'add', list: f.dataset.lwadd, text: v, split: true}, true).then(() => $(`[data-lwadd="${f.dataset.lwadd}"] input`)?.focus());
+});
+document.addEventListener('click', e => {
+  const w = e.target.closest('[data-lw]'); if (!w || state.view === 'shopping') return;
+  const L = (LISTS_D || []).find(x => x.id === w.dataset.lw); if (L) listItemClick(e, L);
+});
+
+/* ---------- TIMER: vivono su questo dispositivo (suonano qui) ---------- */
+const TM_KEY = 'tacuin-timers';
+let TM = (() => { try { return JSON.parse(localStorage.getItem(TM_KEY) || '[]').filter(t => t && t.end && t.end > Date.now() - 36e5); } catch (e) { return []; } })();
+const tmSave = () => { try { localStorage.setItem(TM_KEY, JSON.stringify(TM)); } catch (e) {} };
+const tmFmt = ms => { const s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
+function timerStart(label, sec) {
+  sec = Math.max(1, Math.min(86400, Math.round(sec)));
+  TM.push({id: uid(), label: String(label || 'Timer').slice(0, 40), sec, end: Date.now() + sec * 1000});
+  tmSave(); tmTick(); tmDraw();
+  if ('Notification' in window && Notification.permission === 'default') try { Notification.requestPermission(); } catch (e) {}
+}
+function timerStop(id) { TM = TM.filter(t => t.id !== id); tmSave(); tmSound(false); tmDraw(); }
+function timerAdd(id, s) { const t = TM.find(x => x.id === id); if (!t) return; t.end = Math.max(Date.now(), t.end) + s * 1000; t.rang = false; t.sec += s; tmSave(); tmDraw(); }
+let tmAudio = null, tmBeep = 0;
+function tmSound(on) {
+  clearInterval(tmBeep); tmBeep = 0;
+  if (!on) return;
+  try {
+    tmAudio = tmAudio || new (window.AudioContext || window.webkitAudioContext)();
+    const beep = () => { const o = tmAudio.createOscillator(), g = tmAudio.createGain(); o.frequency.value = 880; o.connect(g); g.connect(tmAudio.destination);
+      const t0 = tmAudio.currentTime; [0, .25, .5].forEach(d => { g.gain.setValueAtTime(0.0001, t0 + d); g.gain.exponentialRampToValueAtTime(0.4, t0 + d + .02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + .18); });
+      o.start(t0); o.stop(t0 + .75); };
+    beep(); tmBeep = setInterval(() => TM.some(t => t.rang) ? beep() : tmSound(false), 1500);
+  } catch (e) {}
+  try { navigator.vibrate && navigator.vibrate([300, 150, 300, 150, 300]); } catch (e) {}
+}
+function tmTick() {
+  if (!TM.length) return;
+  const now = Date.now();
+  TM.forEach(t => {
+    if (!t.rang && t.end <= now) {
+      t.rang = true; tmSave(); tmSound(true); setTimeout(tmDraw, 0);
+      toast(`⏱ ${t.label}: tempo scaduto!`, {label: 'Ferma', act: () => timerStop(t.id)});
+      try { if (document.hidden && 'Notification' in window && Notification.permission === 'granted') new Notification(`⏱ ${t.label}`, {body: 'Tempo scaduto', tag: 'tm-' + t.id}); } catch (e) {}
+      setTimeout(() => { if (TM.some(x => x.id === t.id && x.rang)) { TM = TM.filter(x => x.id !== t.id); tmSave(); tmDraw(); if (!TM.some(x => x.rang)) tmSound(false); } }, 120000);  // smette da solo dopo 2 minuti
+    }
+  });
+  document.querySelectorAll('[data-tleft]').forEach(el => { const t = TM.find(x => x.id === el.dataset.tleft); if (t) el.textContent = t.rang ? 'Finito!' : tmFmt(t.end - now); });
+}
+setInterval(tmTick, 500);
+function tmDraw() { const w = $('#timerW'); if (w) w.outerHTML = timerPanel(); if (typeof hubRedraw === 'function') hubRedraw(); }
+function timerPanel() {
+  const now = Date.now();
+  return `<section class="panel" id="timerW">
+    <div class="panel-h"><h2>${ico('timer', 18)} Timer</h2><span class="muted" style="font-size:12px">su questo dispositivo</span></div>
+    ${TM.map(t => `<div class="tm-row${t.rang ? ' rang' : ''}"><div class="tm-l"><small>${esc(t.label)}</small><b data-tleft="${t.id}" aria-live="off">${t.rang ? 'Finito!' : tmFmt(t.end - now)}</b></div>
+      ${t.rang ? '' : `<button class="ghost" data-tplus="${t.id}" aria-label="Un minuto in più a ${esc(t.label)}">+1 min</button>`}<button class="${t.rang ? 'primary' : 'ghost'}" data-tstop="${t.id}">${t.rang ? 'Ferma' : 'Annulla'}</button></div>`).join('')}
+    <div class="tm-quick">${[1, 3, 5, 10, 15, 30].map(n => `<button class="chipb" data-tq="${n}">${n} min</button>`).join('')}</div>
+    <form class="li-add" data-tform><span class="muted">${ico('timer', 18)}</span><input class="field flat" placeholder="es. pasta 8 min" aria-label="Nuovo timer: nome e minuti" enterkeyhint="go"></form>
+  </section>`;
+}
+document.addEventListener('click', e => {
+  const q = e.target.closest('[data-tq]'); if (q) { timerStart(`Timer ${q.dataset.tq} min`, q.dataset.tq * 60); return; }
+  const s = e.target.closest('[data-tstop]'); if (s) { timerStop(s.dataset.tstop); return; }
+  const p = e.target.closest('[data-tplus]'); if (p) { timerAdd(p.dataset.tplus, 60); }
+});
+document.addEventListener('submit', e => {
+  const f = e.target.closest('[data-tform]'); if (!f) return;
+  e.preventDefault(); const v = f.querySelector('input').value.trim();
+  const m = v.match(/^(.*?)\s*(\d+(?:[.,]\d+)?)\s*(h|ore|ora|s|sec|secondi|m|min|minuti)?\s*(.*)$/i);
+  if (!m) { toast('Scrivi nome e minuti, es. «pasta 8».'); return; }
+  const n = num(m[2]), u = (m[3] || 'min').toLowerCase(), sec = n * (/^h|^or/.test(u) ? 3600 : /^s/.test(u) ? 1 : 60);
+  timerStart((m[1] || m[4] || 'Timer').trim().replace(/^./, c => c.toUpperCase()), sec);
+});
+
 /* ---------- DASHBOARD: ogni dispositivo la sua ----------
    La disposizione sta nei dati dell'account (state.dash.devices[id]), non nel browser: non si perde pulendo la cache
    e si può sistemare la dashboard di un dispositivo da un altro (es. quella del tablet in cucina dal PC). */
@@ -652,6 +872,8 @@ const DW = {
   habits:    {nm: 'Abitudini', d: 'Da spuntare con un tocco', ic: 'habit', g: 'Salute e tempo libero', sec: 'habits', html: () => habitsPanel()},
   nutrition: {nm: 'Alimentazione', d: 'Cosa hai mangiato oggi', ic: 'food', g: 'Salute e tempo libero', sec: 'nutrition', html: () => nutPanel()},
   gym:       {nm: 'Palestra', d: 'Allenamenti della settimana', ic: 'gym', g: 'Salute e tempo libero', sec: 'gym', html: () => gymPanel() || `<section class="panel"><div class="panel-h"><h2>${ico('gym', 18)} Palestra</h2></div><p class="muted" style="margin:0">Nessun allenamento ancora.</p></section>`},
+  list:      {nm: 'Lista della spesa', d: 'Da spuntare, condivisa con chi vuoi', ic: 'cart', g: 'Casa e conti', sec: 'shopping', html: () => USER ? listPanel() : ''},
+  timer:     {nm: 'Timer', d: 'Suona su questo dispositivo', ic: 'timer', g: 'Oggi', html: () => timerPanel()},
   trip:      {nm: 'Prossimo viaggio', d: 'Quanto manca, meteo, valigia', ic: 'plane', g: 'Salute e tempo libero', sec: 'trips', html: () => '<section class="panel" id="tripW" hidden></section>'},
 };
 const DW_GROUPS = ['Oggi', 'Casa e conti', 'Salute e tempo libero'];
@@ -660,7 +882,7 @@ const DASH_TPL = {
   pc: [['cal', 'm'], ['habits', 'm'], ['insights', 'l'], ['trip', 's'], ['expenses', 's'], ['investments', 's'], ['projects', 's'], ['gym', 's']],
   tablet: [['cal', 'm'], ['habits', 'm'], ['insights', 'l'], ['trip', 's'], ['expenses', 's'], ['investments', 's'], ['projects', 's'], ['gym', 's']],
   phone: [['cal', 'm'], ['habits', 'm'], ['insights', 'l'], ['trip', 'm'], ['expenses', 'm'], ['investments', 'm'], ['projects', 'm'], ['gym', 'm']],
-  hub: [['cal', 's'], ['todo', 's'], ['habits', 's'], ['nutrition', 's'], ['expenses', 's'], ['shared', 's'], ['trip', 's'], ['gym', 's']],
+  hub: [['cal', 's'], ['todo', 's'], ['list', 's'], ['timer', 's'], ['habits', 's'], ['nutrition', 's'], ['expenses', 's'], ['shared', 's'], ['trip', 's'], ['gym', 's']],
 };
 const dashTpl = k => (DASH_TPL[k] || DASH_TPL.pc).map(([id, size]) => ({id, size}));
 function DASH() {
@@ -2915,6 +3137,8 @@ async function sendChat(text) {
   try {
     const j = await api('api/chat', {text});
     chatLog.splice(chatLog.indexOf(wait), 1, ...j.messages.map(m => ({id: uid(), who: 'bot', html: m.html, buttons: m.buttons, chart: m.chart})));
+    j.messages.forEach(m => { if (m.timer) timerStart(m.timer.label, m.timer.sec); });
+    if (LISTS_D != null && j.messages.some(m => /🛒|✅ Spuntat/.test(m.html || ''))) listsLoad().then(listsRedraw).catch(() => {});
     syncSilently();
   } catch (e) {
     chatLog.splice(chatLog.indexOf(wait), 1, {id: uid(), who: 'bot', html: '⚠️ ' + esc(e.message)});

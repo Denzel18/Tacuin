@@ -335,6 +335,7 @@ def migrate(st):
 
 # ---------------------------------------------------------------- archivio dati e utenti
 import iam as iam_mod  # noqa: E402
+import lists  # noqa: E402
 import webpush  # noqa: E402
 import legal  # noqa: E402
 from iam import DB, IAM, Store, CURRENT_USER, ROLE_LABEL, TotpNeeded, check_password  # noqa: E402
@@ -356,6 +357,7 @@ CHAT_EXTRA = contextvars.ContextVar("chat_extra", default=None)  # dati extra pe
 db = DB(DATA_DIR / "tracker.db")
 iam = IAM(db)
 store = Store(db, migrate)
+LISTS = lists.Lists(db)
 LEGACY_JSON = DATA_DIR / "data.json"
 
 
@@ -1572,6 +1574,72 @@ class Handler(BaseHTTPRequestHandler):
         iam.set_settings(u["id"], {"hidden": bool(self.body().get("hidden"))})
         self._json(200, {"ok": True, "user": user_payload(iam.user(u["id"]))})
 
+    # ---------------------------------------------------------------- liste condivise (lista della spesa)
+    def _lists_out(self, uid):
+        names = {}
+
+        def who(i):
+            if i not in names:
+                x = iam.user(i) or {}
+                names[i] = {"id": i, "name": x.get("name") or "Persona rimossa", "handle": x.get("handle")}
+            return names[i]
+        out = []
+        for x in LISTS.mine(uid):
+            out.append({"id": x["id"], "name": x["name"], "rev": x["rev"], "own": x["owner"] == uid,
+                        "members": [who(m) for m in x["members"]],
+                        "items": [{**i, "by": who(i.get("by") or "")["name"]} for i in x["items"]],
+                        "aisles": [a for a, _ in lists.AISLES] + [lists.OTHER]})
+        return out
+
+    def GET_api_lists(self, url):
+        u = self.current()
+        if not LISTS.mine(u["id"]):
+            LISTS.default(u["id"])
+        self._json(200, {"lists": self._lists_out(u["id"])})
+
+    def POST_api_lists(self, url):
+        u = self.current()
+        b = self.body()
+        op, lid = str(b.get("op") or ""), str(b.get("list") or "")
+        if op == "invite" and not RL_SEARCH.hit("l:" + u["id"]):
+            raise HTTPError(429, "Troppi inviti in poco tempo: riprova tra qualche minuto.")
+        msg = None
+        try:
+            if op == "create":
+                lid = LISTS.create(u["id"], b.get("name") or "Nuova lista")["id"]
+            elif op == "add":
+                got = LISTS.add(lid, u["id"], lists.split_items(b.get("text")) if b.get("split") else [b.get("text")])
+                msg = None if got else "C'è già nella lista."
+            elif op in ("toggle", "del", "edit"):
+                LISTS.item(lid, u["id"], str(b.get("item") or ""), op, b.get("text"))
+            elif op == "clear":
+                n = LISTS.clear_done(lid, u["id"])
+                msg = f"Tolte {n} voci prese." if n != 1 else "Tolta 1 voce presa."
+            elif op == "rename":
+                LISTS.rename(lid, u["id"], b.get("name"))
+            elif op == "invite":
+                other = iam.by_handle(str(b.get("handle") or ""))
+                if not other or other.get("status") != "active" or other["id"] == u["id"]:
+                    raise ValueError("Nessuna persona con questo nome utente.")
+                lst = LISTS.get(lid, u["id"])
+                if LISTS.add_member(lid, u["id"], other["id"]):
+                    push_user(other, f"{u['name']} ti ha aggiunto a «{lst['name']}»", "Ora potete aggiungere e spuntare le cose insieme.", url="/#/spesa", tag="list-" + lid)
+                    iam.audit(u["id"], "list.share", other["id"], lst["name"][:60], self.ip())
+                    msg = f"{other['name']} ora vede questa lista."
+                else:
+                    msg = f"{other['name']} c'è già."
+            elif op in ("remove", "leave"):
+                LISTS.remove_member(lid, u["id"], u["id"] if op == "leave" else str(b.get("user") or ""))
+            elif op == "delete":
+                LISTS.delete(lid, u["id"])
+            else:
+                raise ValueError("Operazione sconosciuta.")
+        except PermissionError as e:
+            raise HTTPError(403, str(e))
+        except ValueError as e:
+            raise HTTPError(400, str(e))
+        self._json(200, {"lists": self._lists_out(u["id"]), "list": lid, "toast": msg})
+
     def GET_api_users_search(self, url):
         u = self.current()
         if not (RL_SEARCH.hit("u:" + u["id"]) and RL_SEARCH.hit("ip:" + self.ip())):
@@ -1738,7 +1806,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def GET_api_me_export(self, url):
         u = self.current()
-        data = {"user": {k: u[k] for k in ("name", "email", "created")}, "state": store.read()}
+        data = {"user": {k: u[k] for k in ("name", "email", "created")}, "state": store.read(),
+                "lists": [{k: x[k] for k in ("name", "items")} for x in LISTS.mine(u["id"])]}
         body = json.dumps(data, ensure_ascii=False, indent=2).encode("utf-8")
         self._send(200, body, "application/json; charset=utf-8",
                    {"Content-Disposition": f'attachment; filename="tracker-{date.today().isoformat()}.json"'})
@@ -1752,6 +1821,7 @@ class Handler(BaseHTTPRequestHandler):
         if not check_password(b.get("password", ""), u["pw_hash"]):
             raise HTTPError(400, "Password non corretta.")
         iam.audit(u["id"], "user.self_delete", u["id"], u["email"], self.ip())
+        LISTS.forget(u["id"])
         db.run("DELETE FROM users WHERE id=?", (u["id"],))
         db.run("DELETE FROM invites WHERE owner_id=?", (u["id"],))
         self.set_cookie("", 0)
@@ -2024,6 +2094,8 @@ class Handler(BaseHTTPRequestHandler):
         if b.get("action") == "reset_link" and not mailer.configured:
             # senza email il link finirebbe all'admin, che potrebbe entrare nell'account: non lo permettiamo
             raise HTTPError(400, "Per mandare un link di nuova password servono le email (SMTP nel file .env): il link va solo all'utente.")
+        if b.get("action") == "delete" and (iam.user(str(b.get("id") or "")) or {}).get("role") not in (None, "root"):
+            LISTS.forget(str(b.get("id")))  # le liste condivise restano agli altri membri
         r = iam.admin_action(actor, b.get("id", ""), b.get("action", ""), b.get("value"), self.ip())
         base = self.base_url()
         if r.get("token"):
@@ -3412,6 +3484,9 @@ def process(text, chat, _retry=False):
     t = text.strip()
     if not t:
         return HELP
+    r = list_cmd(t) or timer_cmd(t, chat)
+    if r:
+        return r
     m = re.match(r"^([+-])\s*(\d.*)$", t)
     if m:
         return add_expense(m.group(2).split(), "in" if m.group(1) == "+" else "out", chat)
@@ -3775,6 +3850,79 @@ def _event_reminders_user(u, now):
 
 
 # ---------------------------------------------------------------- da fare del giorno
+# ---------------------------------------------------------------- lista della spesa (dall'assistente)
+LIST_ADD_RE = re.compile(r"^/?(?:aggiungi|metti|segna|scrivi|annota)\s+(.+?)\s+(?:alla|nella|in|sulla)\s+(?:mia\s+|nostra\s+)?(?:lista(?:\s+della)?\s+spesa|spesa|lista)\s*[.!]?$"
+                         r"|^/?(?:lista(?:\s+della)?\s+spesa|spesa|da\s+comprare|comprare|compra)\s*:\s*(.+)$", re.I | re.S)
+LIST_SHOW_RE = re.compile(r"^/?(?:(?:la\s+)?(?:mia\s+|nostra\s+)?lista(?:\s+della)?\s+spesa|cosa\s+(?:devo|dobbiamo|c'è\s+da|ce\s+da)\s+comprare|cosa\s+manca(?:\s+da\s+comprare)?|spesa)\s*\??$", re.I)
+LIST_DONE_RE = re.compile(r"^/?(?:ho\s+|abbiamo\s+)?(?:pres[oiae]|comprat[oiae])\s+(.+)$", re.I)
+
+
+def list_cmd(t):
+    """Comandi della lista della spesa; None se il testo non c'entra."""
+    uid = CURRENT_USER.get()
+    if not uid:
+        return None
+    m = LIST_ADD_RE.match(t)
+    if m:
+        L = LISTS.default(uid)
+        items = lists.split_items(m.group(1) or m.group(2))
+        got = LISTS.add(L["id"], uid, items)
+        n = len([i for i in LISTS.get(L["id"], uid)["items"] if not i.get("done")])
+        if not got:
+            return f"🛒 C'è già tutto in <b>{html.escape(L['name'])}</b> ({n} da prendere)."
+        return (f"🛒 Aggiunt{'o' if len(got) == 1 else 'i'} a <b>{html.escape(L['name'])}</b>: "
+                + ", ".join(f"<b>{html.escape(i['text'])}</b>" for i in got) + f"\nOra sono {n} da prendere.")
+    if LIST_SHOW_RE.match(t):
+        L = LISTS.default(uid)
+        todo = [i for i in L["items"] if not i.get("done")]
+        if not todo:
+            return f"🛒 <b>{html.escape(L['name'])}</b> è vuota. Scrivi per esempio <b>aggiungi latte e uova alla spesa</b>."
+        by = {}
+        for i in todo:
+            by.setdefault(i.get("aisle") or lists.OTHER, []).append(i["text"])
+        order = [a for a, _ in lists.AISLES] + [lists.OTHER]
+        return f"🛒 <b>{html.escape(L['name'])}</b> · {len(todo)} da prendere\n" + "\n".join(
+            f"<i>{html.escape(a)}</i>: " + ", ".join(html.escape(x) for x in by[a]) for a in order if a in by)
+    m = LIST_DONE_RE.match(t)
+    if m:
+        L = LISTS.default(uid)
+        want = [lists.fold(x) for x in lists.split_items(m.group(1))]
+        hit = [i for i in L["items"] if not i.get("done") and any(w and (w in lists.fold(i["text"]) or lists.fold(i["text"]) in w) for w in want)]
+        if not hit:
+            return None   # non è roba della lista: magari è altro («ho preso il treno»)
+        for i in hit:
+            LISTS.item(L["id"], uid, i["id"], "toggle")
+        return "✅ Spuntat" + ("o" if len(hit) == 1 else "i") + ": " + ", ".join(f"<b>{html.escape(i['text'])}</b>" for i in hit)
+    return None
+
+
+# ---------------------------------------------------------------- timer (suona sul dispositivo da cui lo chiedi)
+TIMER_RE = re.compile(r"^/?(?:(?:imposta|metti|fai\s+partire|avvia)\s+(?:un\s+)?)?(?:timer|conto\s+alla\s+rovescia|avvisami\s+tra|sveglia\s+tra)\s+"
+                      r"(?:(?:di|da|per)\s+)?(?:(?P<pre>[^\d]+?)\s+)?(?P<n>\d+(?:[.,]\d+)?)\s*(?P<u>ore|ora|h|minuti|minuto|min|m|secondi|secondo|sec|s)\b"
+                      r"(?:\s*(?:e\s+(?P<n2>\d+)\s*(?:secondi|sec|s|minuti|min))?)?(?:\s+(?:per|di|della|del|alla|al)?\s*(?P<post>.+))?$", re.I)
+
+
+def timer_cmd(t, chat):
+    m = TIMER_RE.match(t.strip())
+    if not m:
+        return None
+    n = float(m.group("n").replace(",", "."))
+    u = m.group("u").lower()
+    sec = n * (3600 if u in ("ore", "ora", "h") else 1 if u.startswith("s") else 60)
+    if m.group("n2"):
+        sec += int(m.group("n2")) * (60 if u in ("ore", "ora", "h") else 1)
+    sec = int(max(1, min(sec, 24 * 3600)))
+    label = (m.group("pre") or m.group("post") or "").strip(" .!?")
+    label = re.sub(r"^(?:il|lo|la|i|gli|le|l'|per|di)\s+", "", label, flags=re.I)[:40] or "Timer"
+    label = label[:1].upper() + label[1:]
+    hh, mm, ss = sec // 3600, sec % 3600 // 60, sec % 60
+    dur = " ".join(p for p in (f"{hh} h" if hh else "", f"{mm} min" if mm else "", f"{ss} s" if ss else "") if p)
+    if not str(chat).startswith("web:"):
+        return f"⏱ Il timer suona sul dispositivo: chiedimelo dall'app di Tacuìn (es. <b>timer {html.escape(label.lower())} {dur}</b>)."
+    CHAT_EXTRA.set({"timer": {"label": label, "sec": sec}})
+    return f"⏱ Timer <b>{html.escape(label)}</b> partito: {dur}. Suona su questo dispositivo."
+
+
 TODO_RE = re.compile(r"^/?(?:da\s*fare|todo|to\s*do|cose\s+da\s+fare|aggiungi\s+da\s+fare)\s*(.*?)\s*:\s*(.+)$", re.I | re.S)
 
 
