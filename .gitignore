@@ -29,3 +29,6 @@ deploy/gcp/app.env.vecchio
 deploy/gcp/installazione.log
 deploy/gcp/.tfplan
 deploy/gcp/vecchio-*/
+
+# Log dell'installazione sul mini PC
+installazione-minipc.log

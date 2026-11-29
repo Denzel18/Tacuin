@@ -591,6 +591,24 @@ git push
 
 ---
 
+## Mini PC di casa (Ubuntu + Docker)
+
+Un mini PC sempre acceso fa da server per tutta la casa e, se ha uno schermo, anche da **hub di casa**. Su Ubuntu (desktop o server), dal terminale del mini PC:
+
+```bash
+sudo apt install -y git
+git clone https://github.com/Denzel18/Tacuin.git ~/tacuin
+bash ~/tacuin/comandi/linux/"Installa su mini PC (Docker).sh"
+```
+
+Lo script chiede solo email, nome e password del root e se usare lo schermo come hub; poi, con una barra di avanzamento, installa Docker, avvia Tacuìn (riparte da solo a ogni accensione), toglie la password dal `.env` appena il root è creato, disattiva la sospensione e apre la porta 8080 se il firewall è attivo. Alla fine mostra gli indirizzi da aprire da telefono e PC di casa. Se qualcosa va storto, i dettagli sono in `installazione-minipc.log`.
+
+- **Aggiornare**: rilancia lo stesso script. Fa una copia del database in `data/backup`, scarica l'ultima versione e riavvia.
+- **Hub sullo schermo del mini PC** (anche dopo, con `… .sh hub`): installa Google Chrome (su Linux è il browser che riconosce la voce), apre `http://localhost:8080/hub` a tutto schermo all'accensione, toglie salvaschermo e blocco, e attiva l'accesso automatico a Ubuntu. La prima volta entra con il tuo account e consenti il microfono. `… .sh togli-hub` lo toglie.
+- **Altri comandi**: `… .sh stato` (container e indirizzi), `… .sh log` (log in tempo reale).
+- **Portare i dati dal PC**: prima di lanciare lo script copia `data/tracker.db` del vecchio PC in `~/tacuin/data/` (con il container del vecchio PC spento). Lo script lo trova e non chiede il root.
+- Nel router dai sempre lo stesso indirizzo al mini PC. Dalla rete di casa, senza HTTPS, il browser del telefono non permette notifiche push e microfono: per quelli serve un indirizzo `https://` (per esempio con il profilo `tunnel` di `deploy/`).
+
 ## Cloud con Docker (quando vorrai)
 
 Su un server Linux (una VPS) o anche su Windows con **Docker Desktop**:
