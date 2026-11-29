@@ -178,12 +178,64 @@ auto_login() {
 has_desktop() { [ -f /etc/gdm3/custom.conf ] && command -v gsettings >/dev/null; }
 no_desktop_note() {
   tell ""
-  tell "  Questo Ubuntu non ha l'interfaccia grafica (Ubuntu Server): l'hub non si apre su questo schermo."
-  tell "  Per vederlo usa un altro computer di casa: http://$(lan_ip || true):$PORT/hub"
+  tell "  Puoi vedere l'hub anche da un altro computer di casa: http://$(lan_ip || true):$PORT/hub"
   tell "  (con la voce: ssh -L $PORT:localhost:$PORT $USER@$(hostname).local e poi http://localhost:$PORT/hub)"
 }
+# ---- senza interfaccia grafica (Ubuntu Server): «cage» mostra solo Chrome a tutto schermo, niente desktop
+UNIT=/etc/systemd/system/tacuin-hub.service
+kiosk_packages() {
+  # cage = schermo per una sola app; pipewire = audio (voce dell'hub) e microfono; font per le pagine
+  sudo DEBIAN_FRONTEND=noninteractive apt-get install -y cage pipewire pipewire-pulse wireplumber fonts-dejavu-core fonts-noto-core
+  sudo usermod -aG video,render,input,audio "$USER" || true
+}
+kiosk_service() {
+  command -v google-chrome-stable >/dev/null || { echo "Google Chrome non c'è (serve un PC Intel/AMD)"; return 1; }
+  sudo tee "$UNIT" >/dev/null <<EOF
+[Unit]
+Description=Tacuìn · hub di casa a tutto schermo
+After=systemd-user-sessions.service network-online.target docker.service
+Wants=network-online.target
+Conflicts=getty@tty1.service
+
+[Service]
+User=$USER
+PAMName=login
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+StandardInput=tty-fail
+UtmpIdentifier=tty1
+UtmpMode=user
+Environment=XDG_SESSION_TYPE=wayland
+ExecStartPre=/bin/sh -c 'until curl -fs http://localhost:$PORT/api/health >/dev/null; do sleep 2; done'
+ExecStart=/usr/bin/cage -s -- /usr/bin/google-chrome-stable --kiosk --ozone-platform=wayland --no-first-run --noerrdialogs --disable-infobars --disable-session-crashed-bubble --password-store=basic --user-data-dir=$CHROME_DIR --autoplay-policy=no-user-gesture-required http://localhost:$PORT/hub
+Restart=always
+RestartSec=5
+TimeoutStartSec=0
+
+[Install]
+WantedBy=multi-user.target
+EOF
+  sudo systemctl daemon-reload
+  sudo systemctl enable tacuin-hub.service
+}
+kiosk_start() { sudo systemctl restart tacuin-hub.service; sleep 3; systemctl is-active tacuin-hub.service; }
+setup_hub_server() {
+  sudo -v </dev/tty
+  bar_begin "Hub di casa sullo schermo del mini PC (senza desktop)" 4
+  step "Installo Google Chrome (serve per la voce)" install_chrome
+  step "Installo lo schermo a tutto schermo e l'audio" kiosk_packages
+  step "Apro l'hub da solo all'accensione" kiosk_service
+  step "Lo apro adesso" kiosk_start
+  bar_end
+  tell ""
+  tell "  Sullo schermo collegato al mini PC c'è Chrome con l'hub (si riapre da solo a ogni accensione)."
+  tell "  Con tastiera e mouse entra con il tuo account Tacuìn e consenti il microfono: poi resta collegato."
+  tell "  Per il terminale: Ctrl+Alt+F2. Per non aprirlo più: questo script con «togli-hub»."
+}
 setup_hub() {
-  has_desktop || { no_desktop_note; return 0; }
+  has_desktop || { setup_hub_server; return 0; }
   sudo -v </dev/tty
   bar_begin "Hub di casa su questo schermo" 4
   step "Installo Google Chrome (serve per la voce)" install_chrome
@@ -214,7 +266,8 @@ case "${1:-}" in
   stato) sudo docker compose ps; addresses; exit 0 ;;
   log) exec sudo docker compose logs -f --tail 100 tracker ;;
   hub) setup_hub; exit 0 ;;
-  togli-hub) rm -f "$AUTOSTART" "$HOME/.config/autostart/tacuin-schermo.desktop"; tell "  Fatto: l'hub non si apre più da solo all'accensione."; exit 0 ;;
+  togli-hub) rm -f "$AUTOSTART" "$HOME/.config/autostart/tacuin-schermo.desktop"
+    if [ -f "$UNIT" ]; then sudo systemctl disable --now tacuin-hub.service; sudo rm -f "$UNIT"; sudo systemctl daemon-reload; fi; tell "  Fatto: l'hub non si apre più da solo all'accensione."; exit 0 ;;
   ""|installa|aggiorna) ;;
   *) tell "Comandi: (niente) · stato · log · hub · togli-hub"; exit 1 ;;
 esac
@@ -253,7 +306,7 @@ elif [ ! -f .env ] || [ -z "$(envget ROOT_EMAIL)" ]; then
     elif ! [[ "$ROOT_PASSWORD" =~ [0-9] && "$ROOT_PASSWORD" =~ [^0-9] ]]; then tell "  Usa lettere e numeri insieme, riprova."
     else break; fi; done
 fi
-HUB=0; ! has_desktop || ! yes_no "  Questo mini PC ha uno schermo e vuoi usarlo come hub di casa?" "s" || HUB=1
+HUB=0; yes_no "  Hai collegato uno schermo al mini PC e vuoi usarlo come hub di casa?" "s" && HUB=1
 tell ""
 sudo -v </dev/tty     # la password di sudo, una volta sola qui (non durante la barra)
 ( while sleep 50; do sudo -n true 2>/dev/null || exit; done ) 2>/dev/null &   # resta valida fino alla fine
@@ -282,7 +335,6 @@ step "Tengo il mini PC sempre acceso" always_on
 step "Apro la porta $PORT agli altri dispositivi di casa" firewall
 bar_end
 addresses
-[ "$HUB" -eq 0 ] || setup_hub
-has_desktop || no_desktop_note
+if [ "$HUB" -eq 1 ]; then setup_hub; else no_desktop_note; fi
 tell ""
 tell "  Riparte da solo a ogni accensione. Per aggiornare, rilancia questo stesso script."
