@@ -175,7 +175,15 @@ auto_login() {
   sudo sed -i -E "s/^\[daemon\]\s*$/[daemon]\nAutomaticLoginEnable=true\nAutomaticLogin=$USER/" "$f"
   grep -q "^AutomaticLogin=$USER" "$f" || printf '[daemon]\nAutomaticLoginEnable=true\nAutomaticLogin=%s\n' "$USER" | sudo tee -a "$f"
 }
+has_desktop() { [ -f /etc/gdm3/custom.conf ] && command -v gsettings >/dev/null; }
+no_desktop_note() {
+  tell ""
+  tell "  Questo Ubuntu non ha l'interfaccia grafica (Ubuntu Server): l'hub non si apre su questo schermo."
+  tell "  Per vederlo usa un altro computer di casa: http://$(lan_ip || true):$PORT/hub"
+  tell "  (con la voce: ssh -L $PORT:localhost:$PORT $USER@$(hostname).local e poi http://localhost:$PORT/hub)"
+}
 setup_hub() {
+  has_desktop || { no_desktop_note; return 0; }
   sudo -v </dev/tty
   bar_begin "Hub di casa su questo schermo" 4
   step "Installo Google Chrome (serve per la voce)" install_chrome
@@ -245,7 +253,7 @@ elif [ ! -f .env ] || [ -z "$(envget ROOT_EMAIL)" ]; then
     elif ! [[ "$ROOT_PASSWORD" =~ [0-9] && "$ROOT_PASSWORD" =~ [^0-9] ]]; then tell "  Usa lettere e numeri insieme, riprova."
     else break; fi; done
 fi
-HUB=0; yes_no "  Questo mini PC ha uno schermo e vuoi usarlo come hub di casa?" "s" && HUB=1
+HUB=0; ! has_desktop || ! yes_no "  Questo mini PC ha uno schermo e vuoi usarlo come hub di casa?" "s" || HUB=1
 tell ""
 sudo -v </dev/tty     # la password di sudo, una volta sola qui (non durante la barra)
 ( while sleep 50; do sudo -n true 2>/dev/null || exit; done ) 2>/dev/null &   # resta valida fino alla fine
@@ -275,5 +283,6 @@ step "Apro la porta $PORT agli altri dispositivi di casa" firewall
 bar_end
 addresses
 [ "$HUB" -eq 0 ] || setup_hub
+has_desktop || no_desktop_note
 tell ""
 tell "  Riparte da solo a ogni accensione. Per aggiornare, rilancia questo stesso script."

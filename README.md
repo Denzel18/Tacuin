@@ -606,6 +606,7 @@ Lo script chiede solo email, nome e password del root e se usare lo schermo come
 - **Aggiornare**: rilancia lo stesso script. Fa una copia del database in `data/backup`, scarica l'ultima versione e riavvia.
 - **Hub sullo schermo del mini PC** (anche dopo, con `… .sh hub`): installa Google Chrome (su Linux è il browser che riconosce la voce), apre `http://localhost:8080/hub` a tutto schermo all'accensione, toglie salvaschermo e blocco, e attiva l'accesso automatico a Ubuntu. La prima volta entra con il tuo account e consenti il microfono. `… .sh togli-hub` lo toglie.
 - **Altri comandi**: `… .sh stato` (container e indirizzi), `… .sh log` (log in tempo reale).
+- **Ubuntu Server (senza interfaccia grafica)**: l'hub non si apre sullo schermo del mini PC; lo script non lo propone e ti dice come vederlo da un altro computer di casa: `http://IP-DEL-MINI-PC:8080/hub`. Per avere anche la voce, apri un tunnel SSH dal computer (`ssh -L 8080:localhost:8080 utente@nome-mini-pc.local`) e vai su `http://localhost:8080/hub`: per il browser è «sicuro» e il microfono funziona.
 - **Portare i dati dal PC**: prima di lanciare lo script copia `data/tracker.db` del vecchio PC in `~/tacuin/data/` (con il container del vecchio PC spento). Lo script lo trova e non chiede il root.
 - Nel router dai sempre lo stesso indirizzo al mini PC. Dalla rete di casa, senza HTTPS, il browser del telefono non permette notifiche push e microfono: per quelli serve un indirizzo `https://` (per esempio con il profilo `tunnel` di `deploy/`).
 
