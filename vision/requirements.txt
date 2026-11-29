@@ -3,5 +3,5 @@ numpy==1.26.4
 onnxruntime==1.29.0
 # dipendenze di onnxruntime, fissate anche loro
 flatbuffers==25.12.19
-protobuf==7.36.1
+protobuf==7.36.2
 packaging==25.0
