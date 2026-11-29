@@ -1,5 +1,5 @@
-# Dependabot: apre da solo una pull request quando una libreria, l'immagine di base o un'azione di GitHub
-# ha un aggiornamento di sicurezza (e una volta al mese per gli aggiornamenti normali).
+# Dependabot: opens a pull request by itself when a library, the base image or a GitHub action
+# has a security update (and once a month for normal updates).
 version: 2
 updates:
   - package-ecosystem: docker

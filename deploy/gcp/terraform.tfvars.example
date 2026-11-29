@@ -1,18 +1,18 @@
-# Copia in terraform.tfvars (cp terraform.tfvars.example terraform.tfvars) e compila.
-# Questo file non contiene segreti, ma resta comunque fuori da GitHub.
+# Copy to terraform.tfvars (cp terraform.tfvars.example terraform.tfvars) and fill in.
+# This file contains no secrets, but it still stays out of GitHub.
 
-project_id = "tacuin-123456" # ID del progetto (Console Google Cloud → in alto, menu dei progetti)
+project_id = "tacuin-123456" # project ID (Google Cloud console → top, project menu)
 
-# Milano. Altre: europe-west1 (Belgio, un po' meno cara), europe-west3 (Francoforte)
+# Milan. Others: europe-west1 (Belgium, a bit cheaper), europe-west3 (Frankfurt)
 region = "europe-west8"
 zone   = "europe-west8-a"
 
-# e2-small: 2 GB, consigliata (con la scansione scontrini). e2-micro: 1 GB, solo senza scontrini.
+# e2-small: 2 GB, recommended (with receipt scanning). e2-micro: 1 GB, only without receipts.
 machine_type = "e2-small"
 
-# Altre persone che possono entrare in SSH (tu, come proprietario del progetto, puoi già)
+# Other people who can SSH in (you, as the project owner, already can)
 admin_members = []
 
-# Facoltativo: avviso via email quando la spesa del mese supera il 50/90/100% di questa cifra
-# billing_account = "XXXXXX-XXXXXX-XXXXXX"   # Console → Fatturazione → ID account di fatturazione
+# Optional: email alert when the monthly spend exceeds 50/90/100% of this amount
+# billing_account = "XXXXXX-XXXXXX-XXXXXX"   # Console → Billing → billing account ID
 # budget_amount   = 30

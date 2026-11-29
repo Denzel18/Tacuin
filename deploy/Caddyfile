@@ -1,12 +1,12 @@
-# Caddy: HTTPS automatico (Let's Encrypt) davanti a Tacuìn.
-# Il dominio principale arriva dalla variabile DOMAIN del file .env (es. tacuin.tuodominio.it).
-# Altri indirizzi si aggiungono da Tacuìn (Impostazioni → Server → Dominio): Caddy crea il loro certificato
-# al primo accesso, ma solo dopo aver chiesto a Tacuìn se quel dominio è autorizzato (niente certificati per domini altrui).
+# Caddy: automatic HTTPS (Let's Encrypt) in front of Tacuìn.
+# The main domain comes from the DOMAIN variable in the .env file (e.g. tacuin.yourdomain.com).
+# Other addresses are added from Tacuìn (Settings → Server → Domain): Caddy creates their certificate
+# on first access, but only after asking Tacuìn whether that domain is allowed (no certificates for other people's domains).
 {
 	on_demand_tls {
 		ask http://tracker:8080/api/caddy/ask
 	}
-	# contro chi apre connessioni e manda i dati a goccia (slowloris) o intestazioni enormi
+	# against clients that open connections and trickle data (slowloris) or send huge headers
 	servers {
 		timeouts {
 			read_header 10s
@@ -26,24 +26,24 @@
 		X-Content-Type-Options "nosniff"
 		Referrer-Policy "strict-origin-when-cross-origin"
 		X-Frame-Options "DENY"
-		Permissions-Policy "camera=(self), microphone=(), geolocation=(self), payment=(), usb=()"
+		Permissions-Policy "camera=(self), microphone=(self), geolocation=(self), payment=(), usb=()"
 		Cross-Origin-Opener-Policy "same-origin"
 		-Server
 		-X-Powered-By
 	}
 
-	# foto degli scontrini e file .FIT: fino a 25 MB
+	# receipt photos and .FIT files: up to 25 MB
 	request_body {
 		max_size 25MB
 	}
 
-	# Caddy passa già X-Forwarded-For e X-Forwarded-Proto: Tacuìn vede IP reale e HTTPS
-	# metodi che l'app non usa: fermati qui, non arrivano nemmeno a Tacuìn
-	@strani not method GET POST
-	respond @strani 405
+	# Caddy already passes X-Forwarded-For and X-Forwarded-Proto: Tacuìn sees the real IP and HTTPS
+	# methods the app doesn't use: stopped here, they never reach Tacuìn
+	@unexpected not method GET POST
+	respond @unexpected 405
 
 	reverse_proxy tracker:8080 {
-		# se Tacuìn è sovraccarico, meglio una risposta veloce che code infinite
+		# if Tacuìn is overloaded, a quick answer is better than endless queues
 		transport http {
 			dial_timeout 5s
 			response_header_timeout 60s
@@ -55,7 +55,7 @@
 	import tacuin
 }
 
-# indirizzi aggiunti dall'interfaccia
+# addresses added from the interface
 https:// {
 	tls {
 		on_demand

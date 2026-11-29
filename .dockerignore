@@ -2,7 +2,7 @@
 .env.txt
 data/
 *.md
-comandi/
+scripts/
 *.cer
 .git
 .github

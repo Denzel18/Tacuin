@@ -1,6 +1,6 @@
 """
-Avvia Tacuìn. Il codice sta in app/; questo file resta qui perché avvio automatico, script e abitudini
-(«python server.py») puntano alla cartella principale. .env e data/ restano accanto a questo file.
+Starts Tacuìn. The code lives in app/; this file stays here because autostart, scripts and habits
+(«python server.py») point to the project root. .env and data/ stay next to this file.
 """
 import runpy
 import sys

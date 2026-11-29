@@ -1,4 +1,4 @@
-# Controlla la configurazione Terraform di Google Cloud (formato e validità) quando cambia.
+# Checks the Google Cloud Terraform configuration (format and validity) when it changes.
 name: Terraform
 
 on:

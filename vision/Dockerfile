@@ -1,4 +1,4 @@
-# Servizio "vision": OpenCV + PP-OCRv6 tiny (ONNX Runtime) per leggere gli scontrini.
+# "vision" service: OpenCV + PP-OCRv6 tiny (ONNX Runtime) to read receipts.
 FROM python:3.12-slim
 
 ENV PYTHONUNBUFFERED=1 PORT=8090 OCR_THREADS=2

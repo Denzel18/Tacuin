@@ -1,10 +1,10 @@
-# Configurazione con token e password: MAI su GitHub
+# Configuration with tokens and passwords: NEVER on GitHub
 .env
 .env.txt
 *.cer
 *.pem
 
-# I tuoi dati personali, backup e log
+# Your personal data, backups and logs
 data/
 
 __pycache__/
@@ -12,23 +12,28 @@ __pycache__/
 .DS_Store
 Thumbs.db
 
-# Archivi creati da deploy/backup.sh
+# Archives created by deploy/backup.sh
 backups/
 
-# Log e archivi delle sessioni di test (tools/avvio_test.py)
+# Logs and archives of the test sessions (scripts/test_start.py)
 logs/
 
-# Terraform (Google Cloud): stato, variabili e segreti restano solo sul tuo computer / Cloud Shell
+# Terraform (Google Cloud): state, variables and secrets stay only on your computer / Cloud Shell
 deploy/gcp/.terraform/
 deploy/gcp/.terraform.lock.hcl
 deploy/gcp/*.tfstate
 deploy/gcp/*.tfstate.*
 deploy/gcp/terraform.tfvars
 deploy/gcp/app.env
+deploy/gcp/app.env.old
+deploy/gcp/install.log
+deploy/gcp/.tfplan
+deploy/gcp/old-*/
+# names used by older versions of deploy.sh (they may still be in your Cloud Shell folder)
 deploy/gcp/app.env.vecchio
 deploy/gcp/installazione.log
-deploy/gcp/.tfplan
 deploy/gcp/vecchio-*/
 
-# Log dell'installazione sul mini PC
+# Mini PC install log
+install-minipc.log
 installazione-minipc.log

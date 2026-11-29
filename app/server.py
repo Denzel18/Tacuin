@@ -39,7 +39,7 @@ from pathlib import Path
 
 BASE = Path(__file__).resolve().parent   # il codice: app/ (nel container: /app)
 # .env e data/ restano nella cartella principale del progetto, come prima dello spostamento del codice in app/
-ROOT = BASE.parent if BASE.name == "app" and (BASE.parent / "comandi").is_dir() else BASE
+ROOT = BASE.parent if BASE.name == "app" and any((BASE.parent / d).is_dir() for d in ("scripts", "comandi")) else BASE
 WINDOWS = os.name == "nt"
 
 # La console di Windows non usa UTF-8 di default: evita errori con lettere accentate ed emoji

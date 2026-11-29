@@ -1,5 +1,5 @@
-# Ad ogni push su main: controlla il codice e pubblica l'immagine Docker su GitHub Container Registry
-# (ghcr.io/<utente>/<repository>), pronta da usare su qualsiasi server con Docker.
+# On every push to main: checks the code and publishes the Docker image to GitHub Container Registry
+# (ghcr.io/<user>/<repository>), ready to use on any server with Docker.
 name: Docker
 
 on:
@@ -18,10 +18,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Controllo sintassi Python
+      - name: Python syntax check
         run: python3 -m py_compile server.py app/*.py vision/*.py
 
-      - name: Prova della lettura scontrini (PP-OCRv6)
+      - name: Receipt reading test (PP-OCRv6)
         run: |
           python3 -m pip install --quiet -r vision/requirements.txt
           python3 vision/tests/test_receipt.py
@@ -63,7 +63,7 @@ jobs:
             type=ref,event=tag
             type=sha,format=short
 
-      - name: Immagine del servizio vision (scontrini)
+      - name: vision service image (receipts)
         uses: docker/build-push-action@v6
         with:
           context: ./vision

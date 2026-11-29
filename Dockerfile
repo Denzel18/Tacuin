@@ -13,7 +13,7 @@ RUN apt-get update \
  && useradd --uid 1000 --create-home app \
  && mkdir -p /data && chown app:app /data
 
-# unica libreria esterna: crittografia per le notifiche push (Web Push / VAPID)
+# the only external library: cryptography for push notifications (Web Push / VAPID)
 RUN pip install --no-cache-dir cryptography==50.0.2
 
 WORKDIR /app

@@ -1,10 +1,10 @@
-# Tracker in produzione (VPS o server di casa).
+# Tacuìn in production (VPS or home server).
 #
-# Due modi di renderlo raggiungibile da fuori, si sceglie con COMPOSE_PROFILES nel file .env:
-#   COMPOSE_PROFILES=https   → Caddy apre le porte 80/443 e prende da solo il certificato HTTPS (VPS con IP pubblico)
-#   COMPOSE_PROFILES=tunnel  → Cloudflare Tunnel: nessuna porta aperta, va bene anche a casa dietro il router
+# Two ways to make it reachable from outside, chosen with COMPOSE_PROFILES in the .env file:
+#   COMPOSE_PROFILES=https   → Caddy opens ports 80/443 and gets the HTTPS certificate by itself (VPS with a public IP)
+#   COMPOSE_PROFILES=tunnel  → Cloudflare Tunnel: no open ports, works at home behind the router too
 #
-# Avvio:  docker compose up -d        Aggiornamento:  ./update.sh        Backup:  ./backup.sh
+# Start:  docker compose up -d        Update:  ./update.sh        Backup:  ./backup.sh
 
 name: tracker
 
@@ -26,11 +26,11 @@ services:
       - ./data:/data
     depends_on:
       - vision
-    # nessuna porta pubblicata: ci arriva solo Caddy o il tunnel, sulla rete interna
+    # no published port: only Caddy or the tunnel reach it, on the internal network
     expose:
       - "8080"
     mem_limit: 512m
-    # meno privilegi: file system in sola lettura (scrive solo in /data), nessuna capability, niente escalation
+    # fewer privileges: read-only file system (writes only to /data), no capabilities, no escalation
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]
@@ -40,7 +40,7 @@ services:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
 
-  # Lettura scontrini da foto (OpenCV + PP-OCRv6 tiny). Non conserva le immagini.
+  # Reads receipts from photos (OpenCV + PP-OCRv6 tiny). Does not keep the images.
   vision:
     image: ${TACUIN_IMAGE:-ghcr.io/denzel18/tacuin}-vision:${TAG:-latest}
     restart: unless-stopped
@@ -48,7 +48,7 @@ services:
       VISION_TOKEN: ${VISION_TOKEN:-}
     expose:
       - "8090"
-    # pronto = risponde su /health; deploy.sh e update.sh lo avviano per primo e aspettano questo segnale
+    # ready = answers on /health; deploy.sh and update.sh start it first and wait for this signal
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/health', timeout=3)"]
       interval: 30s
@@ -64,7 +64,7 @@ services:
     pids_limit: 200
     logging: *logs
 
-  # --- Profilo "https": VPS con IP pubblico. Certificato Let's Encrypt automatico.
+  # --- "https" profile: VPS with a public IP. Automatic Let's Encrypt certificate.
   caddy:
     profiles: ["https"]
     image: caddy:2.8-alpine
@@ -86,8 +86,8 @@ services:
       - tracker
     logging: *logs
 
-  # --- Profilo "tunnel": casa o server senza IP pubblico. Nessuna porta aperta sul router.
-  # Nel pannello Cloudflare (Zero Trust → Networks → Tunnels) il "public hostname" punta a http://tracker:8080
+  # --- "tunnel" profile: home or server without a public IP. No open port on the router.
+  # In the Cloudflare dashboard (Zero Trust → Networks → Tunnels) the "public hostname" points to http://tracker:8080
   cloudflared:
     profiles: ["tunnel"]
     image: cloudflare/cloudflared:2024.12.2

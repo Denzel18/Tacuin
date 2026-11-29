@@ -19,10 +19,10 @@
 
 ```
 tacuin\
-├── comandi\                           tutti i comandi per avviarlo sul tuo PC
-│   ├── windows\                       Avvia Tracker.bat (doppio clic), Avvia per test, avvio automatico, standby
-│   ├── linux\                         gli stessi, in versione .sh (anche Mac)
-│   └── avvio_test.py                  l'avvio per i test usato da entrambi
+├── scripts\                           tutti i comandi per avviarlo sul tuo PC (in inglese)
+│   ├── windows\                       start.bat (doppio clic), start-test, autostart-on/off, stay-awake-on/off
+│   ├── linux\                         gli stessi in versione .sh (anche Mac), più install-minipc.sh
+│   └── test_start.py                  l'avvio per i test usato da entrambi
 ├── deploy\                            server in cloud: Docker, Caddy, backup; deploy\gcp\deploy.sh per Google Cloud
 ├── app\                               il codice dell'app
 │   ├── server.py                      web server, API, assistente, inviti, notifiche, attività pianificate
@@ -72,7 +72,7 @@ Estrai lo zip e sposta la cartella `tracker-server` in **`C:\Users\<tuo nome>\tr
 
 ## 3. Primo avvio
 
-1. Fai doppio clic su **`comandi\windows\Avvia Tracker.bat`**.
+1. Fai doppio clic su **`scripts\windows\start.bat`**.
    - Se compare *"Windows ha protetto il PC"*, clicca **Ulteriori informazioni → Esegui comunque**. È normale per gli script scaricati.
 2. Al primo avvio si apre il **Blocco note** con il file `.env`: controlla le impostazioni (per le email vedi «Promemoria e notifiche»), **salva e chiudi**.
 3. Il browser si apre da solo su **http://localhost:8080**.
@@ -83,18 +83,18 @@ La finestra nera è il server: **lasciala aperta** finché usi il tracker. Chiud
 
 ## 4. Avvio automatico (consigliato)
 
-Doppio clic su **`comandi\windows\Attiva avvio automatico.bat`**: da adesso il tracker parte da solo, **senza finestre**, ogni volta che accedi a Windows. Ti basta aprire http://localhost:8080 (conviene metterlo tra i preferiti).
+Doppio clic su **`scripts\windows\autostart-on.bat`**: da adesso il tracker parte da solo, **senza finestre**, ogni volta che accedi a Windows. Ti basta aprire http://localhost:8080 (conviene metterlo tra i preferiti).
 
-- Per toglierlo e fermare il tracker in background: **`comandi\windows\Disattiva avvio automatico.bat`**.
-- Con l'avvio automatico attivo non serve più usare `Avvia Tracker.bat`. Se lo apri comunque, ti avvisa che il tracker è già in esecuzione.
-- Dopo aver modificato `.env`, esegui **Disattiva** e poi **Attiva** per applicare le modifiche.
+- Per toglierlo e fermare il tracker in background: **`scripts\windows\autostart-off.bat`**.
+- Con l'avvio automatico attivo non serve più usare `start.bat`. Se lo apri comunque, ti avvisa che il tracker è già in esecuzione.
+- Dopo aver modificato `.env`, esegui **autostart-off** e poi **autostart-on** per applicare le modifiche.
 
 ## 5. Tracker attivo anche quando il PC andrebbe in standby
 
 Un PC in standby è "addormentato" e non può eseguire nessun programma, quindi il tracker (e i promemoria) si fermano finché non si risveglia. Per questo:
 
 - **Mentre il tracker è acceso, il PC non va più in standby da solo per inattività.** Lo schermo invece si spegne normalmente. È automatico; per disattivarlo metti `KEEP_AWAKE=0` nel `.env`. Nel log trovi `Standby automatico del PC: bloccato mentre il tracker è attivo`.
-- **Portatile con il coperchio chiuso:** chiudere il coperchio manda comunque in standby. Se vuoi che il tracker resti attivo anche a coperchio chiuso quando il PC è **collegato alla corrente**, fai doppio clic su **`comandi\windows\PC sempre acceso (alla corrente).bat`**. A batteria il PC continua a sospendersi normalmente. Per tornare come prima usa `Ripristina standby PC.bat`.
+- **Portatile con il coperchio chiuso:** chiudere il coperchio manda comunque in standby. Se vuoi che il tracker resti attivo anche a coperchio chiuso quando il PC è **collegato alla corrente**, fai doppio clic su **`scripts\windows\stay-awake-on.bat`**. A batteria il PC continua a sospendersi normalmente. Per tornare come prima usa `stay-awake-off.bat`.
 - Se il PC viene sospeso a mano (Start → Sospendi) o si scarica la batteria, alla ripresa il tracker recupera da solo: i promemoria saltati partono entro 2 ore.
 
 > Per avere il tracker **davvero sempre attivo** senza tenere acceso il PC, la soluzione è metterlo in **Docker** su un piccolo server sempre acceso: una VPS da pochi euro al mese, un mini PC, un NAS o un Raspberry Pi. Vedi "Cloud con Docker".
@@ -103,7 +103,7 @@ Un PC in standby è "addormentato" e non può eseguire nessun programma, quindi 
 
 ## Avvio per i test
 
-Per chi deve solo provare l'app: doppio clic su **`comandi\windows\Avvia per test.bat`**. Lo script fa tutto da solo:
+Per chi deve solo provare l'app: doppio clic su **`scripts\windows\start-test.bat`**. Lo script fa tutto da solo:
 
 1. **Aggiorna il codice**: controlla su GitHub se c'è una versione nuova, mostra le novità e la scarica (`git pull`). Se hai file modificati non scarica niente, per non sovrascriverli, e te lo dice. Se cambia anche lo script di avvio, riparte con la versione nuova.
 2. **Avvia la scansione scontrini**: accende Docker Desktop se è spento, avvia il servizio `vision` e aspetta che risponda. Senza Docker prosegue lo stesso, senza scansione.
@@ -114,15 +114,15 @@ Dove finisce tutto (cartella `logs`, esclusa da GitHub):
 
 | Percorso | Contenuto |
 |---|---|
-| `logs/sessioni/<data>_<commit>/` | `avvio.log` (aggiornamento e avvio), `tracker.log`, `vision.log`, `docker.log`, `sessione.json` (riepilogo: versione, commit scaricati, durata, errori, dove è archiviata) |
-| `logs/archivio/AAAA/MM/` | lo `.zip` di ogni sessione (archivio `local`) |
-| `logs/da-caricare/` | gli `.zip` non ancora caricati (es. S3 non raggiungibile): li ricarica da solo al prossimo avvio |
+| `logs/sessions/<data>_<commit>/` | `start.log` (aggiornamento e avvio), `tracker.log`, `vision.log`, `docker.log`, `session.json` (riepilogo: versione, commit scaricati, durata, errori, dove è archiviata) |
+| `logs/archive/AAAA/MM/` | lo `.zip` di ogni sessione (archivio `local`) |
+| `logs/pending-upload/` | gli `.zip` non ancora caricati (es. S3 non raggiungibile): li ricarica da solo al prossimo avvio |
 
 Token e password del `.env` vengono oscurati (`***`) prima di scrivere i log. Le cartelle di sessione già archiviate si cancellano dopo 30 giorni (`TEST_KEEP_DAYS`), gli `.zip` restano.
 
-**Archiviare su S3 o simili**: nel `.env` metti `ARCHIVE_BACKEND=s3` e compila `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` (e `S3_REGION`, `S3_PREFIX` se servono). Va bene qualsiasi servizio compatibile S3: AWS, MinIO, Cloudflare R2, Backblaze B2, Wasabi. Non serve installare niente. Per aggiungere un'altra destinazione basta una classe in `deploy/archivio.py`.
+**Archiviare su S3 o simili**: nel `.env` metti `ARCHIVE_BACKEND=s3` e compila `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` (e `S3_REGION`, `S3_PREFIX` se servono). Va bene qualsiasi servizio compatibile S3: AWS, MinIO, Cloudflare R2, Backblaze B2, Wasabi. Non serve installare niente. Per aggiungere un'altra destinazione basta una classe in `deploy/archive.py`.
 
-Da terminale, anche su Mac e Linux: `python3 comandi/avvio_test.py` (oppure `comandi/linux/Avvia per test.sh`) (opzioni `--no-pull`, `--no-vision`, `--keep-vision`).
+Da terminale, anche su Mac e Linux: `python3 scripts/test_start.py` (oppure `scripts/linux/start-test.sh`) (opzioni `--no-pull`, `--no-vision`, `--keep-vision`).
 
 ## Utenti e accessi
 
@@ -419,10 +419,10 @@ Ogni campo ha un indice di sicurezza: quelli incerti sono segnati *da controllar
 
 **Avviarlo:**
 - **Con Docker** (cloud, o tutto in Docker): `docker compose up -d` avvia sia il tracker sia `vision`, già collegati (`VISION_URL=http://vision:8090` è il valore standard). `deploy.sh up` e `update.sh` avviano **prima** `vision`, aspettano che risponda e alla fine controllano che la lettura funzioni («Scontrini da foto: attivi»).
-- **Su Windows con `Avvia Tracker.bat`**:
+- **Su Windows con `start.bat`**:
   1. installa **Docker Desktop**;
   2. nella cartella del progetto esegui `docker compose up -d vision`;
-  3. nel `.env` c'è già `VISION_URL=http://localhost:8090` (valore standard): riavvia il tracker. `Avvia per test.bat` avvia `vision` da solo.
+  3. nel `.env` c'è già `VISION_URL=http://localhost:8090` (valore standard): riavvia il tracker. `start-test.bat` avvia `vision` da solo.
 
   Senza il servizio `vision` l'app funziona normalmente: semplicemente non compare *Scansiona scontrino*.
 
@@ -567,7 +567,7 @@ Questa versione usa automaticamente **gli stessi certificati di Windows usati da
 | Il file si chiama `.env.txt` | Il Blocco note ha aggiunto `.txt`: rinominalo in `.env`. In Esplora file attiva *Visualizza → Mostra → Estensioni nomi file* |
 | "La porta 8080 è già in uso" | Il tracker è già avviato (forse in automatico): apri http://localhost:8080. Oppure cambia `PORT` nel `.env` |
 | "Il tuo account è in attesa di approvazione" | Un admin deve approvarlo in 🛡 Utenti |
-| La pagina dice "Impossibile contattare il server" | Il tracker non è avviato: apri `comandi\windows\Avvia Tracker.bat` (Linux: `comandi/linux/Avvia Tracker.sh`) |
+| La pagina dice "Impossibile contattare il server" | Il tracker non è avviato: apri `scripts\windows\start.bat` (Linux: `scripts/linux/start.sh`) |
 
 ---
 
@@ -598,15 +598,15 @@ Un mini PC sempre acceso fa da server per tutta la casa e, se ha uno schermo, an
 ```bash
 sudo apt install -y git
 git clone https://github.com/Denzel18/Tacuin.git ~/tacuin
-bash ~/tacuin/comandi/linux/"Installa su mini PC (Docker).sh"
+bash ~/tacuin/scripts/linux/install-minipc.sh
 ```
 
-Lo script chiede solo email, nome e password del root e se usare lo schermo come hub; poi, con una barra di avanzamento, installa Docker, avvia Tacuìn (riparte da solo a ogni accensione), toglie la password dal `.env` appena il root è creato, disattiva la sospensione e apre la porta 8080 se il firewall è attivo. Alla fine mostra gli indirizzi da aprire da telefono e PC di casa. Se qualcosa va storto, i dettagli sono in `installazione-minipc.log`.
+Lo script chiede solo email, nome e password del root e se usare lo schermo come hub; poi, con una barra di avanzamento, installa Docker, avvia Tacuìn (riparte da solo a ogni accensione), toglie la password dal `.env` appena il root è creato, disattiva la sospensione e apre la porta 8080 se il firewall è attivo. Alla fine mostra gli indirizzi da aprire da telefono e PC di casa. Se qualcosa va storto, i dettagli sono in `install-minipc.log`.
 
 - **Aggiornare**: rilancia lo stesso script. Fa una copia del database in `data/backup`, scarica l'ultima versione e riavvia.
-- **Hub sullo schermo del mini PC** (anche dopo, con `… .sh hub`): installa Google Chrome (su Linux è il browser che riconosce la voce), apre `http://localhost:8080/hub` a tutto schermo all'accensione, toglie salvaschermo e blocco, e attiva l'accesso automatico a Ubuntu. La prima volta entra con il tuo account e consenti il microfono. `… .sh togli-hub` lo toglie.
-- **Altri comandi**: `… .sh stato` (container e indirizzi), `… .sh log` (log in tempo reale).
-- **Ubuntu Server (senza interfaccia grafica)**: se rispondi sì all'hub (o con `… .sh hub`), lo script non installa un desktop: usa **cage**, un programma minimo che mostra solo Google Chrome a tutto schermo sullo schermo collegato, con l'audio per la voce. All'accensione si apre da solo su `http://localhost:8080/hub`; la prima volta entri con tastiera e mouse. Ctrl+Alt+F2 porta al terminale. Senza schermo, l'hub si vede da un altro computer di casa su `http://IP-DEL-MINI-PC:8080/hub` (per la voce: `ssh -L 8080:localhost:8080 utente@nome-mini-pc.local` e poi `http://localhost:8080/hub`).
+- **Hub sullo schermo del mini PC** (anche dopo, con `install-minipc.sh hub`): installa Google Chrome (su Linux è il browser che riconosce la voce), apre `http://localhost:8080/hub` a tutto schermo all'accensione, toglie salvaschermo e blocco, e attiva l'accesso automatico a Ubuntu. La prima volta entra con il tuo account e consenti il microfono. `install-minipc.sh hub-off` lo toglie.
+- **Altri comandi**: `install-minipc.sh status` (container e indirizzi), `install-minipc.sh logs` (log in tempo reale), `install-minipc.sh browser` (apre il browser sullo schermo del mini PC, anche se lo lanci via SSH; si chiude con Ctrl+W).
+- **Ubuntu Server (senza interfaccia grafica)**: se rispondi sì all'hub (o con `install-minipc.sh hub`), lo script non installa un desktop: usa **cage**, un programma minimo che mostra solo Google Chrome a tutto schermo sullo schermo collegato, con **seatd** per dargli lo schermo e l'audio per la voce. All'accensione si apre da solo su `http://localhost:8080/hub`; la prima volta entri con tastiera e mouse. Ctrl+Alt+F2 porta al terminale. Senza schermo, l'hub si vede da un altro computer di casa su `http://IP-DEL-MINI-PC:8080/hub` (per la voce: `ssh -L 8080:localhost:8080 utente@nome-mini-pc.local` e poi `http://localhost:8080/hub`).
 - **Portare i dati dal PC**: prima di lanciare lo script copia `data/tracker.db` del vecchio PC in `~/tacuin/data/` (con il container del vecchio PC spento). Lo script lo trova e non chiede il root.
 - Nel router dai sempre lo stesso indirizzo al mini PC. Dalla rete di casa, senza HTTPS, il browser del telefono non permette notifiche push e microfono: per quelli serve un indirizzo `https://` (per esempio con il profilo `tunnel` di `deploy/`).
 
@@ -624,7 +624,7 @@ docker compose up -d --build
 - In Docker l'account root si crea da `.env` con **`ROOT_EMAIL` e `ROOT_PASSWORD`**: per sicurezza la creazione dalla pagina web funziona solo da `localhost`. Dopo il primo avvio puoi togliere la password dal `.env`.
 - Con HTTPS imposta `COOKIE_SECURE=1`, e `TRUST_PROXY=1` se c'è un reverse proxy davanti.
 - Per HTTPS con un dominio metti davanti un reverse proxy (Caddy, Traefik, nginx o Apache).
-- **Non far girare insieme** la copia sul PC e quella in cloud: i promemoria partirebbero due volte. Esegui `Disattiva avvio automatico.bat`, copia `data\tracker.db` nella cartella `data` del server e avvia il container.
+- **Non far girare insieme** la copia sul PC e quella in cloud: i promemoria partirebbero due volte. Esegui `autostart-off.bat`, copia `data\tracker.db` nella cartella `data` del server e avvia il container.
 - Su Linux, se il container non riesce a scrivere in `./data`, esegui `sudo chown -R 1000:1000 data`.
 
 ### Pronto per la produzione: cartella `deploy/`
@@ -719,16 +719,16 @@ curl http://localhost:8080/api/health        :: stato del server, delle notifich
 docker compose logs -f                       :: log in Docker
 ```
 
-> **Linux (e Mac):** ci sono gli stessi script dei `.bat`, con estensione `.sh`, in `comandi/linux`. Da terminale, nella cartella del progetto:
+> **Linux (e Mac):** ci sono gli stessi script dei `.bat`, con estensione `.sh`, in `scripts/linux`. Da terminale, nella cartella del progetto:
 >
 > | Script | Cosa fa |
 > |---|---|
-> | `./comandi/linux/"Avvia Tracker.sh"` | avvia Tacuìn nella finestra (al primo avvio crea il `.env` e lo apre nell'editor) |
-> | `./comandi/linux/"Avvia per test.sh"` | aggiorna il codice, accende il servizio scontrini con Docker, avvia e archivia i log |
-> | `./comandi/linux/"Attiva avvio automatico.sh"` | parte da solo, in background, a ogni accesso (servizio systemd del tuo utente, senza sudo; senza systemd usa cron) |
-> | `./comandi/linux/"Disattiva avvio automatico.sh"` | toglie l'avvio automatico e ferma Tacuìn |
-> | `./comandi/linux/"PC sempre acceso (alla corrente).sh"` | alla corrente niente standby, nemmeno a coperchio chiuso (chiede la password di amministratore) |
-> | `./comandi/linux/"Ripristina standby PC.sh"` | torna come prima |
+> | `./scripts/linux/start.sh` | avvia Tacuìn nella finestra (al primo avvio crea il `.env` e lo apre nell'editor) |
+> | `./scripts/linux/start-test.sh` | aggiorna il codice, accende il servizio scontrini con Docker, avvia e archivia i log |
+> | `./scripts/linux/autostart-on.sh` | parte da solo, in background, a ogni accesso (servizio systemd del tuo utente, senza sudo; senza systemd usa cron) |
+> | `./scripts/linux/autostart-off.sh` | toglie l'avvio automatico e ferma Tacuìn |
+> | `./scripts/linux/stay-awake-on.sh` | alla corrente niente standby, nemmeno a coperchio chiuso (chiede la password di amministratore) |
+> | `./scripts/linux/stay-awake-off.sh` | torna come prima |
 >
 > Dal file manager basta un doppio clic, se il tuo desktop permette di eseguire gli script (es. Ubuntu: tasto destro → *Esegui come programma*).
 

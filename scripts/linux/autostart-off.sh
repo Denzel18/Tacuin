@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Linux: toglie l'avvio automatico e ferma Tacuìn in background.
-cd "$(dirname "$0")/../.." || exit 1   # gli script stanno in comandi/linux: lavoro dalla cartella principale
+# Linux: removes autostart and stops Tacuìn running in the background.
+cd "$(dirname "$0")/../.." || exit 1   # scripts live in scripts/linux: work from the project root
 APPDIR=$(pwd)
 if [ -f "$HOME/.config/systemd/user/tacuin.service" ]; then
   systemctl --user disable --now tacuin.service 2>/dev/null || true
@@ -12,6 +12,6 @@ if crontab -l 2>/dev/null | grep -q "$APPDIR\" && .*server.py"; then
 fi
 pkill -f "$APPDIR/server.py" 2>/dev/null || true
 echo
-echo "  Avvio automatico disattivato e Tacuìn in background fermato."
-echo "  Puoi sempre avviarlo a mano con «comandi/linux/Avvia Tracker.sh»."
+echo "  Autostart disabled and the background Tacuìn stopped."
+echo "  You can always start it by hand with scripts/linux/start.sh."
 echo

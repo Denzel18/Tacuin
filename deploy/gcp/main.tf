@@ -1,6 +1,6 @@
-# Tacuìn su Google Cloud: una VM a Milano, raggiungibile solo in HTTPS (80/443).
-# SSH solo attraverso IAP (Identity-Aware Proxy): la porta 22 NON è aperta su internet,
-# si entra con il proprio account Google (OS Login). Backup notturni in un bucket in cui la VM può solo scrivere.
+# Tacuìn on Google Cloud: one VM in Milan, reachable only over HTTPS (80/443).
+# SSH only through IAP (Identity-Aware Proxy): port 22 is NOT open to the internet,
+# you get in with your own Google account (OS Login). Nightly backups to a bucket the VM can only write to.
 
 locals {
   tag      = "${var.name}-web"
@@ -15,7 +15,7 @@ resource "google_project_service" "api" {
   disable_on_destroy = false
 }
 
-# ---------------------------------------------------------------- rete
+# ---------------------------------------------------------------- network
 resource "google_compute_network" "vpc" {
   name                    = "${var.name}-vpc"
   auto_create_subnetworks = false
@@ -30,7 +30,7 @@ resource "google_compute_subnetwork" "subnet" {
   private_ip_google_access = true
 }
 
-# Solo il sito: HTTP (per il certificato Let's Encrypt e il redirect) e HTTPS
+# Only the site: HTTP (for the Let's Encrypt certificate and the redirect) and HTTPS
 resource "google_compute_firewall" "web" {
   name          = "${var.name}-allow-web"
   network       = google_compute_network.vpc.name
@@ -47,7 +47,7 @@ resource "google_compute_firewall" "web" {
   }
 }
 
-# SSH solo dagli indirizzi di IAP (35.235.240.0/20): da internet la porta 22 resta chiusa
+# SSH only from the IAP addresses (35.235.240.0/20): from the internet port 22 stays closed
 resource "google_compute_firewall" "ssh_iap" {
   name          = "${var.name}-allow-ssh-iap"
   network       = google_compute_network.vpc.name
@@ -67,7 +67,7 @@ resource "google_compute_address" "ip" {
   depends_on   = [google_project_service.api]
 }
 
-# ---------------------------------------------------------------- identità della VM (permessi minimi)
+# ---------------------------------------------------------------- VM identity (minimum permissions)
 resource "google_service_account" "vm" {
   account_id   = "${var.name}-vm"
   display_name = "Tacuìn VM"
@@ -95,7 +95,7 @@ resource "google_storage_bucket" "backup" {
   }
 
   soft_delete_policy {
-    retention_duration_seconds = 604800 # 7 giorni per recuperare un file cancellato per errore
+    retention_duration_seconds = 604800 # 7 days to recover a file deleted by mistake
   }
 
   dynamic "lifecycle_rule" {
@@ -122,15 +122,15 @@ resource "google_storage_bucket" "backup" {
   depends_on = [google_project_service.api]
 }
 
-# La VM può solo CREARE oggetti: non può leggere, sovrascrivere né cancellare i backup.
-# Se il server venisse compromesso, i backup restano al sicuro.
+# The VM can only CREATE objects: it can't read, overwrite or delete the backups.
+# If the server were compromised, the backups stay safe.
 resource "google_storage_bucket_iam_member" "vm_backup_writer" {
   bucket = google_storage_bucket.backup.name
   role   = "roles/storage.objectCreator"
   member = "serviceAccount:${google_service_account.vm.email}"
 }
 
-# ---------------------------------------------------------------- snapshot giornalieri del disco
+# ---------------------------------------------------------------- daily disk snapshots
 resource "google_compute_resource_policy" "snapshots" {
   name   = "${var.name}-snapshot-giornaliero"
   region = var.region
@@ -155,7 +155,7 @@ resource "google_compute_resource_policy" "snapshots" {
   depends_on = [google_project_service.api]
 }
 
-# ---------------------------------------------------------------- la VM
+# ---------------------------------------------------------------- the VM
 resource "google_compute_instance" "vm" {
   name                      = var.name
   machine_type              = var.machine_type
@@ -185,7 +185,7 @@ resource "google_compute_instance" "vm" {
 
   service_account {
     email  = google_service_account.vm.email
-    scopes = ["cloud-platform"] # i permessi veri sono quelli IAM qui sopra (minimi)
+    scopes = ["cloud-platform"] # the real permissions are the IAM ones above (minimal)
   }
 
   shielded_instance_config {
@@ -195,7 +195,7 @@ resource "google_compute_instance" "vm" {
   }
 
   metadata = {
-    enable-oslogin         = "TRUE" # SSH con l'account Google, niente chiavi sparse
+    enable-oslogin         = "TRUE" # SSH with the Google account, no stray keys
     block-project-ssh-keys = "TRUE"
   }
 
@@ -204,11 +204,11 @@ resource "google_compute_instance" "vm" {
 
 resource "google_compute_disk_resource_policy_attachment" "snapshots" {
   name = google_compute_resource_policy.snapshots.name
-  disk = google_compute_instance.vm.name # il disco di sistema ha lo stesso nome della VM
+  disk = google_compute_instance.vm.name # the system disk has the same name as the VM
   zone = var.zone
 }
 
-# ---------------------------------------------------------------- chi può entrare in SSH (oltre ai proprietari)
+# ---------------------------------------------------------------- who can SSH in (besides the owners)
 resource "google_project_iam_member" "admin_iap" {
   for_each = toset(var.admin_members)
   project  = var.project_id
@@ -237,11 +237,11 @@ resource "google_service_account_iam_member" "admin_sa_user" {
   member             = each.value
 }
 
-# ---------------------------------------------------------------- avviso di spesa (facoltativo)
+# ---------------------------------------------------------------- spending alert (optional)
 resource "google_billing_budget" "budget" {
   count           = var.billing_account == "" ? 0 : 1
   billing_account = var.billing_account
-  display_name    = "${var.name} - avviso di spesa"
+  display_name    = "${var.name} - spending alert"
   budget_filter {
     projects = ["projects/${data.google_project.this.number}"]
   }
