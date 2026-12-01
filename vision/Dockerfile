@@ -1,5 +1,5 @@
 # "vision" service: OpenCV + PP-OCRv6 tiny (ONNX Runtime) to read receipts.
-FROM python:3.12-slim
+FROM python:3.15-slim
 
 ENV PYTHONUNBUFFERED=1 PORT=8090 OCR_THREADS=2
 
